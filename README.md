@@ -10,6 +10,7 @@ Each repository is a building that grows with the lines you changed. Every lit w
 |---|---|
 | macOS (Apple silicon) | [slop-meter-mac.zip](https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-mac.zip) |
 | Windows (x86-64) | [slop-meter.exe](https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter.exe) |
+| Windows (ARM) | [slop-meter-arm64.exe](https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-arm64.exe) |
 | Arch Linux (x86-64) | [slop-meter-x86_64.pkg.tar.zst](https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-x86_64.pkg.tar.zst) |
 | Debian and Ubuntu (x86-64) | [slop-meter-amd64.deb](https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-amd64.deb) |
 
@@ -23,8 +24,13 @@ curl -LO https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest
 ```
 
 ```powershell
-# Windows
+# Windows (x86-64)
 Invoke-WebRequest https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter.exe -OutFile slop-meter.exe; .\slop-meter.exe
+```
+
+```powershell
+# Windows (ARM)
+Invoke-WebRequest https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-arm64.exe -OutFile slop-meter.exe; .\slop-meter.exe
 ```
 
 ```bash
