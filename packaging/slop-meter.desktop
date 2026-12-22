@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Slop Meter
+Comment=How much slop did you merge today?
+Exec=slop-meter
+Icon=slop-meter
+Categories=Development;

@@ -1,0 +1,134 @@
+[config]
+default_to_workspace = false
+skip_core_tasks = true
+
+[env]
+MAC_TARGET = "aarch64-apple-darwin"
+WINDOWS_TARGET = "x86_64-pc-windows-msvc"
+APP = "dist/Slop Meter.app"
+
+[tasks.default]
+description = "Everything CI checks"
+dependencies = ["format", "lint", "test"]
+
+[tasks.format]
+description = "Check formatting"
+command = "cargo"
+args = ["fmt", "--check"]
+
+[tasks.lint]
+description = "Run clippy, with warnings as errors"
+command = "cargo"
+args = ["clippy", "--locked", "--all-targets", "--", "-D", "warnings"]
+
+[tasks.test]
+description = "Run the unit tests"
+command = "cargo"
+args = ["test", "--locked"]
+
+# macOS
+
+[tasks.bundle-mac]
+description = "Build dist/Slop Meter.app, on a Mac or on Linux"
+dependencies = ["build-mac", "assemble-mac", "sign-mac"]
+
+[tasks.build-mac]
+private = true
+command = "cargo"
+args = ["build", "--release", "--locked", "--target", "${MAC_TARGET}"]
+env = { MACOSX_DEPLOYMENT_TARGET = "13.0" }
+
+# Links with Rust's own lld against stubs, so Linux needs no Apple SDK.
+[tasks.build-mac.linux]
+dependencies = ["stub-mac-libraries"]
+
+[tasks.build-mac.linux.env]
+MACOSX_DEPLOYMENT_TARGET = "13.0"
+SDKROOT = "${CARGO_MAKE_WORKING_DIRECTORY}/target/mac-stubs"
+CC_aarch64_apple_darwin = "clang"
+AR_aarch64_apple_darwin = "llvm-ar"
+CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER = "rust-lld"
+CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS = "-Clinker-flavor=ld64.lld -Clink-arg=-undefined -Clink-arg=dynamic_lookup"
+
+# Each stub only names a library. Its symbols are looked up when the app starts.
+[tasks.stub-mac-libraries]
+private = true
+script_runner = "@duckscript"
+script = '''
+root = set ${CARGO_MAKE_WORKING_DIRECTORY}/target/mac-stubs
+fn stub
+    text = set "--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-macos ]\ninstall-name: '${2}'\n...\n"
+    writefile ${root}/${1}.tbd ${text}
+end
+frameworks = array AppKit/Versions/C ApplicationServices/Versions/A Carbon/Versions/A ColorSync/Versions/A CoreFoundation/Versions/A CoreGraphics/Versions/A CoreServices/Versions/A CoreVideo/Versions/A Foundation/Versions/C QuartzCore/Versions/A Security/Versions/A WebKit/Versions/A
+for framework in ${frameworks}
+    parts = split ${framework} /
+    name = array_get ${parts} 0
+    version = array_get ${parts} 2
+    dir = set System/Library/Frameworks/${name}.framework
+    stub ${dir}/${name} /${dir}/Versions/${version}/${name}
+end
+stub usr/lib/libSystem /usr/lib/libSystem.B.dylib
+stub usr/lib/libc /usr/lib/libSystem.B.dylib
+stub usr/lib/libm /usr/lib/libSystem.B.dylib
+stub usr/lib/libobjc /usr/lib/libobjc.A.dylib
+stub usr/lib/libiconv /usr/lib/libiconv.2.dylib
+'''
+
+[tasks.assemble-mac]
+private = true
+script_runner = "@duckscript"
+script = '''
+exit_on_error true
+rm -r ${APP}
+cp target/${MAC_TARGET}/release/slop-meter "${APP}/Contents/MacOS/slop-meter"
+cp packaging/icon.icns "${APP}/Contents/Resources/icon.icns"
+plist = readfile packaging/Info.plist
+plist = replace ${plist} @VERSION@ ${CARGO_MAKE_CRATE_VERSION}
+writefile "${APP}/Contents/Info.plist" ${plist}
+'''
+
+[tasks.sign-mac]
+private = true
+command = "codesign"
+args = ["--force", "--sign", "-", "${APP}"]
+
+[tasks.sign-mac.linux]
+command = "rcodesign"
+args = ["sign", "${APP}"]
+
+# Linux
+
+[tasks.bundle-linux]
+description = "Build dist/slop-meter and a .deb, on Linux"
+dependencies = ["deb"]
+script_runner = "@duckscript"
+script = '''
+exit_on_error true
+cp target/release/slop-meter dist/slop-meter
+'''
+
+[tasks.deb]
+private = true
+command = "cargo"
+args = ["deb", "--locked", "--features", "static-openssl", "--output", "dist/"]
+
+# Windows
+
+[tasks.bundle-windows]
+description = "Build dist/slop-meter.exe, on Windows or on Linux"
+dependencies = ["build-windows"]
+script_runner = "@duckscript"
+script = '''
+exit_on_error true
+cp target/${WINDOWS_TARGET}/release/slop-meter.exe dist/slop-meter.exe
+'''
+
+[tasks.build-windows]
+private = true
+command = "cargo"
+args = ["build", "--release", "--locked", "--target", "${WINDOWS_TARGET}"]
+env = { CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = "-Ctarget-feature=+crt-static" }
+
+[tasks.build-windows.linux]
+args = ["xwin", "build", "--release", "--locked", "--target", "${WINDOWS_TARGET}"]

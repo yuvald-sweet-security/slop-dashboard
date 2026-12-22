@@ -1,0 +1,48 @@
+[package]
+name = "slop-meter"
+version = "0.1.0"
+edition = "2024"
+description = "A menu bar app that shows how much slop you merged today"
+repository = "https://github.com/yuvald-sweet-security/slop-dashboard"
+publish = false
+
+[dependencies]
+dioxus = { version = "=0.7.10", default-features = false, features = ["desktop", "macro", "html", "signals", "hooks", "launch"] }
+jiff = { version = "0.2", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "time"] }
+webbrowser = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+native-tls = { version = "0.2", optional = true }
+
+[features]
+# Builds OpenSSL in, because distributions ship different versions of it.
+static-openssl = ["native-tls/vendored"]
+
+[patch.crates-io]
+libxdo = { path = "packaging/libxdo" }
+
+[dev-dependencies]
+dioxus-ssr = "=0.7.10"
+
+# cargo-dist needs a profile with this name.
+[profile.dist]
+inherits = "release"
+
+[package.metadata.dist]
+dist = true
+features = ["static-openssl"]
+
+[package.metadata.deb]
+maintainer = "Yuval Deutscher"
+section = "devel"
+extended-description = "Shows merged MRs and changed lines across every GitLab project as a city."
+depends = "$auto, libayatana-appindicator3-1"
+recommends = "glab"
+assets = [
+    ["target/release/slop-meter", "usr/bin/", "755"],
+    ["packaging/slop-meter.desktop", "usr/share/applications/", "644"],
+    ["packaging/icon.svg", "usr/share/icons/hicolor/scalable/apps/slop-meter.svg", "644"],
+]
