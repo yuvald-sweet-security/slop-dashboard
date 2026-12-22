@@ -30,7 +30,11 @@ args = ["test", "--locked"]
 
 [tasks.bundle-mac]
 description = "Build dist/Slop Meter.app, on a Mac or on Linux"
-dependencies = ["build-mac", "assemble-mac", "sign-mac"]
+dependencies = ["build-mac", "pack-mac"]
+
+[tasks.pack-mac]
+description = "Put an already built Mac binary into dist/Slop Meter.app"
+dependencies = ["assemble-mac", "sign-mac"]
 
 [tasks.build-mac]
 private = true

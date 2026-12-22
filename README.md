@@ -6,41 +6,38 @@ Each repository is a building that grows with the lines you changed. Every lit w
 
 ## Install
 
-Each line downloads the latest release and starts it. Later, start it with `slop-meter`.
+| | Download |
+|---|---|
+| macOS (Apple silicon) | [slop-meter-mac.zip](https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-mac.zip) |
+| Windows (x86-64) | [slop-meter.exe](https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter.exe) |
+| Arch Linux (x86-64) | [slop-meter-x86_64.pkg.tar.zst](https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-x86_64.pkg.tar.zst) |
+| Debian and Ubuntu (x86-64) | [slop-meter-amd64.deb](https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-amd64.deb) |
 
-macOS (Apple silicon):
+The app isn't signed with a paid developer certificate, so macOS and Windows warn about browser downloads. On macOS, allow it under System Settings → Privacy & Security → Open Anyway. On Windows, choose More info → Run anyway.
+
+Or download and start it with one line:
 
 ```bash
-curl -LsSf https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-installer.sh | sh && ~/.cargo/bin/slop-meter
+# macOS
+curl -LO https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-mac.zip && unzip -q slop-meter-mac.zip && open "Slop Meter.app"
 ```
-
-Linux (x86-64):
-
-```bash
-curl -LsSf https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-installer.sh | sh && ~/.cargo/bin/slop-meter
-```
-
-Windows (x86-64, PowerShell):
 
 ```powershell
-irm https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-installer.ps1 | iex; & "$HOME\.cargo\bin\slop-meter.exe"
+# Windows
+Invoke-WebRequest https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter.exe -OutFile slop-meter.exe; .\slop-meter.exe
 ```
 
-On Linux that needs WebKitGTK 4.1, GTK 3 and libayatana-appindicator. The packages install them for you.
-
-Arch Linux:
-
 ```bash
+# Arch Linux
 wget https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-x86_64.pkg.tar.zst && sudo pacman -U slop-meter-x86_64.pkg.tar.zst
 ```
 
-Debian and Ubuntu:
-
 ```bash
+# Debian and Ubuntu
 wget https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-amd64.deb && sudo apt install ./slop-meter-amd64.deb
 ```
 
-To build it yourself, with Rust and, on Linux, the development packages of those libraries:
+To build it yourself, with Rust and, on Linux, the development packages of WebKitGTK 4.1, GTK 3 and libayatana-appindicator:
 
 ```bash
 cargo install --locked --git https://github.com/yuvald-sweet-security/slop-dashboard.git
@@ -56,6 +53,8 @@ The app reads your merges through a command-line tool that you have to be logged
 | `slop-meter --github` | [`gh`](https://cli.github.com) | `gh auth login` |
 
 GitLab mode uses `glab`'s default server. To change it, run `glab config set -g host gitlab.example.com`. Both modes can run at the same time, each with its own menu bar icon.
+
+The Mac app takes the same arguments, for example `open -n "Slop Meter.app" --args --github`.
 
 Closing the window leaves the app in the menu bar. Its menu has Open, Sync Now, Start at Login and Quit.
 

@@ -1,4 +1,5 @@
-# Wraps the released Linux binary in a .deb and a pacman package. release.yml calls it and publishes both.
+# Turns the released binaries into files people can download and open: a Mac app, a Windows .exe, a .deb and a
+# pacman package. release.yml calls it and publishes them.
 name: Packages
 
 on:
@@ -21,6 +22,57 @@ env:
     kill $app
 
 jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: artifacts-build-local-aarch64-apple-darwin
+          path: bin
+      - name: Build
+        run: |
+          cargo install --locked cargo-make@0.37.24
+          mkdir -p target/aarch64-apple-darwin/release
+          tar xJf bin/slop-meter-aarch64-apple-darwin.tar.xz --strip-components=1 -C target/aarch64-apple-darwin/release
+          cargo make pack-mac
+          ditto -c -k --keepParent "dist/Slop Meter.app" dist/slop-meter-mac.zip
+      - name: Check the signature
+        run: |
+          ditto -x -k dist/slop-meter-mac.zip unpacked
+          codesign --verify --strict --verbose "unpacked/Slop Meter.app"
+          "unpacked/Slop Meter.app/Contents/MacOS/slop-meter" --help
+      - uses: actions/upload-artifact@v7
+        with:
+          name: artifacts-mac
+          path: dist/slop-meter-mac.zip
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: artifacts-build-local-x86_64-pc-windows-msvc
+          path: bin
+      - name: Unpack
+        run: Expand-Archive bin/slop-meter-x86_64-pc-windows-msvc.zip dist
+      - name: Open it
+        run: |
+          $app = Start-Process dist/slop-meter.exe -ArgumentList --mock -PassThru
+          until (Get-Process slop-meter -ErrorAction Ignore | Where-Object MainWindowTitle -eq 'Slop Meter') {
+            if ($app.HasExited) { throw "slop-meter exited with code $($app.ExitCode)" }
+            Start-Sleep 1
+          }
+          Stop-Process -Name slop-meter -Force
+      - uses: actions/upload-artifact@v7
+        with:
+          name: artifacts-windows
+          path: dist/slop-meter.exe
+
   deb:
     runs-on: ubuntu-22.04
     timeout-minutes: 20
