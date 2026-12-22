@@ -2,7 +2,7 @@
 
 use dioxus::prelude::*;
 use jiff::Zoned;
-use slop_meter::forge::Forge;
+use slop_meter::forge::{Forge, Problem};
 use slop_meter::stats::Dashboard;
 use slop_meter::store::Store;
 use slop_meter::ui::{CSS, Page};
@@ -16,8 +16,15 @@ fn main() {
     );
     let date = args.get(3).map(|date| date.parse().expect("a date"));
     let dashboard = Dashboard::new(&store.mrs, store.covered_from, &now, date);
-    let error = store.error;
-    let mut dom = VirtualDom::new_with_props(Root, RootProps { dashboard, error });
+    let (problem, host) = (store.problem, store.host);
+    let mut dom = VirtualDom::new_with_props(
+        Root,
+        RootProps {
+            dashboard,
+            problem,
+            host,
+        },
+    );
     dom.rebuild_in_place();
     let body = dioxus_ssr::render(&dom);
     std::fs::write(
@@ -28,6 +35,6 @@ fn main() {
 }
 
 #[component]
-fn Root(dashboard: Dashboard, error: Option<String>) -> Element {
-    rsx! { Page { dashboard, error, forge: Forge::GitLab, onopen: |_| {} } }
+fn Root(dashboard: Dashboard, problem: Option<Problem>, host: Option<String>) -> Element {
+    rsx! { Page { dashboard, problem, host, update: None, forge: Forge::GitLab, onopen: |_| {} } }
 }

@@ -58,6 +58,8 @@ The app reads your merges through a command-line tool that you have to be logged
 | `slop-meter --gitlab` (the default) | [`glab`](https://gitlab.com/gitlab-org/cli) | `glab auth login` |
 | `slop-meter --github` | [`gh`](https://cli.github.com) | `gh auth login` |
 
+If the tool is missing or not logged in, the window says what to do and tries again every minute.
+
 GitLab mode uses `glab`'s default server. To change it, run `glab config set -g host gitlab.example.com`. Both modes can run at the same time, each with its own menu bar icon.
 
 To make GitHub the default, put this in `config.toml`. `--gitlab` and `--github` still win over it:
@@ -74,6 +76,8 @@ forge = "github"
 
 The Mac app takes the same arguments, for example `open -n "Slop Meter.app" --args --github`.
 
+The app looks for a newer release on GitHub twice a day. When there is one, the menu and the window link to it; nothing is installed by itself.
+
 Closing the window leaves the app in the menu bar. Its menu has Open, Sync Now, Start at Login and Quit.
 
 To look at another day, pass its date. This also works while the app is running, and Open goes back to today:
@@ -86,6 +90,7 @@ slop-meter --date 2026-12-21
 
 - **MRs:** everything you authored that was merged, promotions included.
 - **Lines:** added plus deleted, without lockfiles, vendored, generated, snapshot and fixture files, or `env/*` and `build/*` promotions.
+- **Building heights** are on a logarithmic scale.
 - **Weeks** start on Sunday.
 
 ## How it works
@@ -99,10 +104,12 @@ slop-meter --date 2026-12-21
 | `src/forge.rs` | what counts as a line, and what GitLab and GitHub share |
 | `src/gitlab.rs`, `src/github.rs` | the queries |
 | `src/config.rs` | the config file |
+| `src/setup.rs` | what to do when the tool is missing or not logged in |
 | `src/sync.rs` | when to fetch |
 | `src/stats.rs` | days, weeks and months |
 | `src/city.rs`, `src/ui.rs`, `src/style.css` | the page |
 | `src/agent.rs`, `src/window.rs` | the two processes |
+| `src/update.rs` | the check for a newer version |
 | `src/mock.rs` | made-up data for `--mock` |
 | `src/platform.rs` | everything specific to one operating system |
 

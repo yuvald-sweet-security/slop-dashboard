@@ -17,6 +17,7 @@ use crate::ui::{CSS, Page};
 
 pub const FLAG: &str = "--window";
 const SHOW: &str = "show ";
+const UPDATE: &str = "update ";
 
 /// The line that brings the window to the front with `date`, or today, in the main view.
 pub fn show_line(date: Option<Date>) -> String {
@@ -24,21 +25,35 @@ pub fn show_line(date: Option<Date>) -> String {
     format!("{SHOW}{date}")
 }
 
+/// The line that offers a newer version.
+pub fn update_line(version: &str) -> String {
+    format!("{UPDATE}{version}")
+}
+
 struct Input {
     forge: Forge,
     store: watch::Receiver<Arc<Store>>,
     show: watch::Receiver<Option<Date>>,
+    update: watch::Receiver<Option<String>>,
 }
 static INPUT: OnceLock<Input> = OnceLock::new();
 
 pub fn run(forge: Forge) -> ExitCode {
     let (store_tx, store) = watch::channel(Arc::default());
     let (show_tx, show) = watch::channel(None);
-    let _ = INPUT.set(Input { forge, store, show });
+    let (update_tx, update) = watch::channel(None);
+    let _ = INPUT.set(Input {
+        forge,
+        store,
+        show,
+        update,
+    });
     std::thread::spawn(move || {
         for line in std::io::stdin().lines().map_while(Result::ok) {
             if let Some(date) = line.strip_prefix(SHOW) {
                 let _ = show_tx.send(date.parse().ok());
+            } else if let Some(version) = line.strip_prefix(UPDATE) {
+                let _ = update_tx.send(Some(version.into()));
             } else if let Ok(store) = serde_json::from_str(&line) {
                 let _ = store_tx.send(Arc::new(store));
             }
@@ -68,6 +83,7 @@ fn App() -> Element {
     let mut store = use_signal(|| input.store.borrow().clone());
     let mut date = use_signal(|| *input.show.borrow());
     let mut now = use_signal(Zoned::now);
+    let mut update = use_signal(|| input.update.borrow().clone());
     let window = use_window();
 
     use_future(move || async move {
@@ -92,6 +108,16 @@ fn App() -> Element {
             }
         }
     });
+    use_future(move || async move {
+        let mut updates = input.update.clone();
+        loop {
+            let latest = updates.borrow_and_update().clone();
+            update.set(latest);
+            if updates.changed().await.is_err() {
+                return;
+            }
+        }
+    });
     // A new day starts even when nothing is merged.
     use_future(move || async move {
         loop {
@@ -107,9 +133,10 @@ fn App() -> Element {
         let store = store.read();
         Dashboard::new(&store.mrs, store.covered_from, &now.read(), date())
     });
-    let error = use_memo(move || store.read().error.clone());
+    let problem = use_memo(move || store.read().problem.clone());
+    let host = use_memo(move || store.read().host.clone());
     rsx! {
-        Page { dashboard: dashboard(), error: error(), forge: input.forge, onopen: move |path| {
+        Page { dashboard: dashboard(), problem: problem(), host: host(), update: update(), forge: input.forge, onopen: move |path| {
             if let Some(host) = &store.peek().host {
                 let _ = webbrowser::open(&format!("https://{host}/{path}"));
             }

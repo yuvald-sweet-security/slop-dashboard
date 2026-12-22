@@ -42,7 +42,7 @@ fn main() -> ExitCode {
     ) {
         Ok(forge) => forge,
         Err(e) => {
-            eprintln!("{e}");
+            platform::alert(&format!("Slop Meter can't use its config file. {e}"));
             return ExitCode::from(2);
         }
     };

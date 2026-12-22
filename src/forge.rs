@@ -1,12 +1,12 @@
 //! What GitLab and GitHub have in common. Both are read through their CLIs, which hold the credentials.
 
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use jiff::{SignedDuration, Timestamp};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::stats::Mr;
 use crate::{github, gitlab, platform};
@@ -21,6 +21,22 @@ pub enum Forge {
     GitHub,
 }
 
+/// Why a sync failed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Problem {
+    /// `glab` or `gh` isn't installed.
+    NoCli,
+    /// It has no login for the server, or one that the server rejects.
+    LoggedOut,
+    Other(String),
+}
+
+impl From<String> for Problem {
+    fn from(message: String) -> Self {
+        Problem::Other(message)
+    }
+}
+
 #[derive(Debug)]
 pub struct Page {
     pub mrs: Vec<Mr>,
@@ -32,6 +48,13 @@ impl Forge {
         match self {
             Forge::GitLab => "--gitlab",
             Forge::GitHub => "--github",
+        }
+    }
+
+    pub fn cli(self) -> &'static str {
+        match self {
+            Forge::GitLab => "glab",
+            Forge::GitHub => "gh",
         }
     }
 
@@ -66,7 +89,7 @@ impl Forge {
         }
     }
 
-    pub fn host(self) -> Result<String, String> {
+    pub fn host(self) -> Result<String, Problem> {
         match self {
             Forge::GitLab => gitlab::host(),
             Forge::GitHub => Ok(github::HOST.into()),
@@ -79,7 +102,7 @@ impl Forge {
         after: Timestamp,
         before: Timestamp,
         cursor: Option<&str>,
-    ) -> Result<Page, String> {
+    ) -> Result<Page, Problem> {
         match self {
             Forge::GitLab => gitlab::fetch_page(host, after, before, cursor),
             Forge::GitHub => github::fetch_page(after, before, cursor),
@@ -88,14 +111,17 @@ impl Forge {
 }
 
 /// Runs `glab` or `gh` and returns what it printed.
-pub fn run(cli: &str, args: &[&str]) -> Result<Vec<u8>, String> {
+pub fn run(cli: &str, args: &[&str]) -> Result<Vec<u8>, Problem> {
     let mut child = platform::cli(cli)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("couldn't start {cli}: {e}"))?;
+        .map_err(|e| match e.kind() {
+            ErrorKind::NotFound => Problem::NoCli,
+            _ => Problem::Other(format!("couldn't start {cli}: {e}")),
+        })?;
     let stdout = drain(child.stdout.take());
     let stderr = drain(child.stderr.take());
     let started = Instant::now();
@@ -108,24 +134,48 @@ pub fn run(cli: &str, args: &[&str]) -> Result<Vec<u8>, String> {
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("{cli} timed out"));
+                return Err(format!("{cli} timed out").into());
             }
-            Err(e) => return Err(format!("couldn't wait for {cli}: {e}")),
+            Err(e) => return Err(format!("couldn't wait for {cli}: {e}").into()),
         }
     };
     let out = stdout.join().unwrap_or_default();
     if status.success() {
         return Ok(out);
     }
-    let err = String::from_utf8_lossy(&stderr.join().unwrap_or_default()).into_owned();
-    let line = err
-        .lines()
-        .map(str::trim)
-        .find(|l| !l.is_empty() && *l != "ERROR")
-        .unwrap_or("no error message");
-    Err(format!(
+    let err = stderr.join().unwrap_or_default();
+    Err(failure(cli, &String::from_utf8_lossy(&err)))
+}
+
+/// Tells a login problem from the rest by what the CLI wrote to stderr.
+fn failure(cli: &str, stderr: &str) -> Problem {
+    const LOGIN: &[&str] = &[
+        "http 401",
+        "401 unauthorized",
+        "invalid token",
+        "bad credentials",
+        "auth login",
+        "insufficient_scope",
+        "required scopes",
+    ];
+    // `glab` wraps long messages and puts them under a line that says "ERROR".
+    let words: Vec<&str> = stderr
+        .split_whitespace()
+        .filter(|w| *w != "ERROR")
+        .collect();
+    let message = words.join(" ");
+    let lowercase = message.to_lowercase();
+    if LOGIN.iter().any(|sign| lowercase.contains(sign)) {
+        return Problem::LoggedOut;
+    }
+    let message = if message.is_empty() {
+        "no error message"
+    } else {
+        &message
+    };
+    Problem::Other(format!(
         "{cli} failed: {}",
-        line.chars().take(160).collect::<String>()
+        message.chars().take(160).collect::<String>()
     ))
 }
 
@@ -268,6 +318,28 @@ mod tests {
     fn errors_are_reported() {
         let error = parse::<()>(br#"{"errors":[{"message":"boom"}]}"#).unwrap_err();
         assert_eq!(error, "boom");
+    }
+
+    #[test]
+    fn login_problems_are_told_from_the_rest() {
+        for stderr in [
+            "glab: Invalid token",
+            "gh: Bad credentials (HTTP 401)",
+            "To get started with GitHub CLI, please run:  gh auth login",
+            "glab: 403 Forbidden\n{error: insufficient_scope}",
+        ] {
+            assert_eq!(failure("cli", stderr), Problem::LoggedOut, "{stderr}");
+        }
+        assert_eq!(
+            failure("glab", "\n   ERROR  \n\n  no such\n  host\n"),
+            Problem::Other("glab failed: no such host".into())
+        );
+    }
+
+    #[test]
+    fn a_missing_cli_is_reported() {
+        let result = run("slop-meter-no-such-cli", &[]);
+        assert_eq!(result, Err(Problem::NoCli));
     }
 
     #[test]

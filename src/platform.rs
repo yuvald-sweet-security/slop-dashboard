@@ -41,6 +41,48 @@ pub fn config_file() -> PathBuf {
     dir.join("config.toml")
 }
 
+pub const NO_WINDOW: &str = if cfg!(windows) {
+    "Slop Meter's window stopped working. It needs the WebView2 Runtime, which you can get from https://developer.microsoft.com/microsoft-edge/webview2"
+} else if cfg!(target_os = "macos") {
+    "Slop Meter's window stopped working. Open it again from the menu bar."
+} else {
+    "Slop Meter's window stopped working. It needs WebKitGTK 4.1 and a graphical session."
+};
+
+pub const NO_TRAY: &str = "Slop Meter can't show its tray icon. On Linux it needs libayatana-appindicator (libayatana-appindicator on Arch, libayatana-appindicator3-1 on Debian and Ubuntu).";
+
+/// Shows a message in a dialog of its own, for when there is no window. Only call it on the main thread.
+pub fn alert(message: &str) {
+    eprintln!("{message}");
+    #[cfg(any(target_os = "macos", windows))]
+    {
+        let dialog = rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Warning)
+            .set_title("Slop Meter")
+            .set_description(message);
+        // On Windows a dialog runs the thread's event loop, which must not happen inside an event handler.
+        #[cfg(windows)]
+        let _ = std::thread::spawn(move || dialog.show()).join();
+        #[cfg(target_os = "macos")]
+        dialog.show();
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    if gtk::init().is_ok() {
+        use gtk::prelude::*;
+        let dialog = gtk::MessageDialog::new(
+            None::<&gtk::Window>,
+            gtk::DialogFlags::empty(),
+            gtk::MessageType::Warning,
+            gtk::ButtonsType::Ok,
+            message,
+        );
+        dialog.set_title("Slop Meter");
+        dialog.run();
+        // SAFETY: nothing else has a reference to the dialog.
+        unsafe { dialog.destroy() };
+    }
+}
+
 /// `glab` or `gh`, also from the usual install locations: apps started at login don't get the shell's PATH.
 pub fn cli(name: &str) -> Command {
     let name = format!("{name}{}", std::env::consts::EXE_SUFFIX);

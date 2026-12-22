@@ -3,7 +3,7 @@
 use jiff::Timestamp;
 use serde::Deserialize;
 
-use crate::forge::{FileStat, Page, PageInfo, count, parse, run};
+use crate::forge::{FileStat, Page, PageInfo, Problem, count, parse, run};
 use crate::stats::Mr;
 
 pub const HOST: &str = "github.com";
@@ -17,7 +17,7 @@ pub fn fetch_page(
     after: Timestamp,
     before: Timestamp,
     cursor: Option<&str>,
-) -> Result<Page, String> {
+) -> Result<Page, Problem> {
     let query = format!("query={QUERY}");
     let search = format!(
         "search=is:pr is:merged author:@me merged:{}..{}",
@@ -30,7 +30,7 @@ pub fn fetch_page(
     if let Some(cursor) = &cursor {
         args.extend(["-f", cursor]);
     }
-    parse_page(&run("gh", &args)?).map_err(|e| format!("GitHub: {e}"))
+    parse_page(&run("gh", &args)?).map_err(|e| format!("GitHub: {e}").into())
 }
 
 fn whole_seconds(t: Timestamp) -> String {

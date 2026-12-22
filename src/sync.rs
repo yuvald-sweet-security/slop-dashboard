@@ -6,11 +6,13 @@ use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
 
-use crate::forge::{Forge, Page};
+use crate::forge::{Forge, Page, Problem};
 use crate::store::Store;
 
 const INTERVAL_SECS: i64 = 10 * 60;
 const JITTER_SECS: i64 = 60;
+/// How often to look again while the user has to install something or log in.
+const SETUP_SECS: i64 = 60;
 const MAX_BACKOFF_SECS: i64 = 60 * 60;
 const OVERLAP: SignedDuration = SignedDuration::from_hours(24);
 const HISTORY: SignedDuration = SignedDuration::from_hours(400 * 24);
@@ -21,7 +23,7 @@ const BACKFILL_SECS: i64 = 15;
 /// The thread's timer stops while the Mac sleeps, so due times are checked against the clock this often.
 const TICK: Duration = Duration::from_secs(20);
 
-type Fetch<'a> = dyn Fn(Timestamp, Timestamp, Option<&str>) -> Result<Page, String> + 'a;
+type Fetch<'a> = dyn Fn(Timestamp, Timestamp, Option<&str>) -> Result<Page, Problem> + 'a;
 
 /// Runs until `refresh` disconnects. A message on it asks for a sync now.
 pub fn run(forge: Forge, path: PathBuf, refresh: Receiver<()>, publish: impl Fn(&Store)) {
@@ -47,7 +49,7 @@ pub fn run(forge: Forge, path: PathBuf, refresh: Receiver<()>, publish: impl Fn(
                 step(&mut store, now, forge.window(), &fetch, &pause, &save)
             });
             failures = if result.is_ok() { 0 } else { failures + 1 };
-            store.error = result.as_ref().err().cloned();
+            store.problem = result.as_ref().err().cloned();
             save(&store);
             due = Timestamp::now().as_second() + delay(&result, failures, now.subsec_nanosecond());
         }
@@ -59,11 +61,13 @@ pub fn run(forge: Forge, path: PathBuf, refresh: Receiver<()>, publish: impl Fn(
     }
 }
 
-fn delay(result: &Result<Step, String>, failures: u32, seed: i32) -> i64 {
+fn delay(result: &Result<Step, Problem>, failures: u32, seed: i32) -> i64 {
     match result {
         Ok(Step::MoreHistory) => BACKFILL_SECS,
         Ok(Step::UpToDate) => INTERVAL_SECS + i64::from(seed.unsigned_abs()) % JITTER_SECS,
-        Err(_) => (60 << failures.saturating_sub(1).min(6)).min(MAX_BACKOFF_SECS),
+        // Soon after the user fixes it, the city should fill up.
+        Err(Problem::NoCli | Problem::LoggedOut) => SETUP_SECS,
+        Err(Problem::Other(_)) => (60 << failures.saturating_sub(1).min(6)).min(MAX_BACKOFF_SECS),
     }
 }
 
@@ -81,7 +85,7 @@ fn step(
     fetch: &Fetch,
     pause: &dyn Fn(),
     save: &dyn Fn(&Store),
-) -> Result<Step, String> {
+) -> Result<Step, Problem> {
     let now_s = now.as_second();
     let fresh = store
         .synced_to
@@ -119,7 +123,7 @@ fn fetch_range(
     fetch: &Fetch,
     pause: &dyn Fn(),
     save: &dyn Fn(&Store),
-) -> Result<(), String> {
+) -> Result<(), Problem> {
     let mut cursor = None;
     loop {
         let page = fetch(from, to, cursor.as_deref())?;
@@ -186,7 +190,7 @@ mod tests {
                 mrs: vec![mr(1)],
                 next: Some("2".into()),
             }),
-            Some(_) => Err("boom".to_string()),
+            Some(_) => Err(Problem::Other("boom".into())),
         };
         assert!(step(&mut store, now(), WINDOW, &fetch, &|| {}, &|_| {}).is_err());
         assert_eq!(store.synced_to, Some(0));
@@ -195,7 +199,8 @@ mod tests {
 
     #[test]
     fn errors_back_off_up_to_an_hour() {
-        let secs = |n| delay(&Err(String::new()), n, 0);
+        let secs = |n| delay(&Err(Problem::Other(String::new())), n, 0);
         assert_eq!([secs(1), secs(2), secs(3), secs(9)], [60, 120, 240, 3600]);
+        assert_eq!(delay(&Err(Problem::LoggedOut), 9, 0), SETUP_SECS);
     }
 }

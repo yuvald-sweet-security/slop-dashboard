@@ -5,8 +5,10 @@ use std::time::Duration;
 use dioxus::prelude::*;
 
 use crate::city::{COLORS, Car, City, H, Tower, W};
-use crate::forge::Forge;
+use crate::forge::{Forge, Problem};
+use crate::setup::{Guide, Step};
 use crate::stats::{Dashboard, Groups, Row, Summary, full};
+use crate::update;
 
 pub const CSS: &str = include_str!("style.css");
 
@@ -21,12 +23,18 @@ struct Tip {
 #[component]
 pub fn Page(
     dashboard: ReadSignal<Dashboard>,
-    error: Option<String>,
+    problem: Option<Problem>,
+    host: Option<String>,
+    /// A newer version that is out.
+    update: Option<String>,
     forge: Forge,
     onopen: EventHandler<String>,
 ) -> Element {
     let mut table = use_signal(|| false);
     let d = dashboard.read();
+    let guide = problem
+        .as_ref()
+        .and_then(|p| Guide::new(p, forge, host.as_deref()));
     rsx! {
         div { class: "stage",
             div { class: "rain" }
@@ -43,14 +51,17 @@ pub fn Page(
                     p { "{merged(forge, d.day.mrs)} {d.names.when}" }
                 }
             }
+            if let Some(guide) = guide {
+                Setup { guide }
+            }
         }
         main {
             div { class: "legend",
                 for (name , color) in d.groups.0.iter().zip(COLORS) {
                     span { i { style: "background:{color}" } "{name}" }
                 }
-                if let Some(error) = error {
-                    strong { "{error}" }
+                if let Some(Problem::Other(message)) = problem {
+                    strong { "{message}" }
                 }
             }
             div { class: "cards",
@@ -59,6 +70,9 @@ pub fn Page(
             }
         }
         footer {
+            if let Some(version) = update {
+                a { href: update::PAGE, "Get Slop Meter {version}" }
+            }
             button { "aria-label": "Table", onclick: move |_| table.set(true),
                 svg { view_box: "0 0 18 18",
                     rect { x: "1.5", y: "2.5", width: "15", height: "13", rx: "2" }
@@ -68,6 +82,22 @@ pub fn Page(
         }
         if table() {
             Numbers { dashboard, forge, onclose: move |_| table.set(false) }
+        }
+    }
+}
+
+#[component]
+fn Setup(guide: Guide) -> Element {
+    rsx! {
+        div { class: "setup", role: "alert",
+            h2 { "{guide.title}" }
+            for (i , step) in guide.steps.iter().enumerate() {
+                match step {
+                    Step::Text(text) => rsx! { p { key: "{i}", "{text}" } },
+                    Step::Command(command) => rsx! { code { key: "{i}", "{command}" } },
+                    Step::Link(text, url) => rsx! { p { key: "{i}", a { href: "{url}", "{text}" } } },
+                }
+            }
         }
     }
 }
@@ -331,12 +361,12 @@ mod tests {
     use crate::mock;
     use jiff::Zoned;
 
-    fn render(dashboard: Dashboard, error: Option<String>) -> String {
+    fn render(dashboard: Dashboard, problem: Option<Problem>) -> String {
         #[component]
-        fn Root(dashboard: Dashboard, error: Option<String>) -> Element {
-            rsx! { Page { dashboard, error, forge: Forge::GitLab, onopen: |_| {} } }
+        fn Root(dashboard: Dashboard, problem: Option<Problem>) -> Element {
+            rsx! { Page { dashboard, problem, host: None, update: Some("9.8.7".to_string()), forge: Forge::GitLab, onopen: |_| {} } }
         }
-        let mut dom = VirtualDom::new_with_props(Root, RootProps { dashboard, error });
+        let mut dom = VirtualDom::new_with_props(Root, RootProps { dashboard, problem });
         dom.rebuild_in_place();
         dioxus_ssr::render(&dom)
     }
@@ -361,9 +391,20 @@ mod tests {
     #[test]
     fn page_works_without_history_and_shows_why() {
         let now: Zoned = "2026-12-22T20:00[UTC]".parse().unwrap();
-        let error = Some("glab timed out".into());
-        let html = render(Dashboard::new(&[], None, &now, None), error);
+        let problem = Some(Problem::Other("glab timed out".into()));
+        let html = render(Dashboard::new(&[], None, &now, None), problem);
         assert!(html.contains("glab timed out"));
         assert!(!html.contains("NaN") && !html.contains("inf"));
+        assert!(!html.contains("class=\"setup\""));
+        assert!(html.contains("Get Slop Meter 9.8.7"));
+    }
+
+    #[test]
+    fn page_explains_what_to_set_up() {
+        let now: Zoned = "2026-12-22T20:00[UTC]".parse().unwrap();
+        let dashboard = Dashboard::new(&[], None, &now, None);
+        let html = render(dashboard, Some(Problem::LoggedOut));
+        assert!(html.contains("class=\"setup\""));
+        assert!(html.contains("glab auth login"));
     }
 }

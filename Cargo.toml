@@ -15,7 +15,11 @@ toml = { version = "0.8", default-features = false, features = ["parse"] }
 tokio = { version = "1", features = ["sync", "time"] }
 webbrowser = "1"
 
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+rfd = { version = "0.17", default-features = false }
+
 [target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
 native-tls = { version = "0.2", optional = true }
 
 [features]
@@ -41,7 +45,7 @@ maintainer = "Yuval Deutscher"
 section = "devel"
 extended-description = "Shows merged MRs and changed lines across every GitLab or GitHub project as a city."
 depends = "$auto, libayatana-appindicator3-1"
-recommends = "glab | gh"
+recommends = "glab | gh, curl"
 assets = [
     ["target/release/slop-meter", "usr/bin/", "755"],
     ["packaging/slop-meter.desktop", "usr/share/applications/", "644"],

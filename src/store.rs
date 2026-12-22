@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::forge::Problem;
 use crate::stats::Mr;
 
 /// Version of the counting rules the stored line counts were made with.
@@ -21,7 +22,7 @@ pub struct Store {
     #[serde(default)]
     pub host: Option<String>,
     /// Why the last sync failed, if it did.
-    pub error: Option<String>,
+    pub problem: Option<Problem>,
 }
 
 impl Store {

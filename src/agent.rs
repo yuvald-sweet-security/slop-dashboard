@@ -2,6 +2,7 @@
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::panic::catch_unwind;
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
@@ -18,7 +19,7 @@ use jiff::{Zoned, civil::Date};
 use crate::forge::Forge;
 use crate::stats::{Dashboard, compact, full};
 use crate::store::Store;
-use crate::{mock, platform, sync, window};
+use crate::{mock, platform, sync, update, window};
 
 pub const BACKGROUND_FLAG: &str = "--background";
 
@@ -30,7 +31,11 @@ enum Msg {
     },
     Menu(MenuId),
     Open(Option<Date>),
-    WindowClosed,
+    /// A newer version is out.
+    Update(String),
+    WindowClosed {
+        failed: bool,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -52,7 +57,10 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>) -> ExitCode {
         platform::data_dir()
     });
     if let Err(e) = std::fs::create_dir_all(&dir) {
-        eprintln!("couldn't create {}: {e}", dir.display());
+        platform::alert(&format!(
+            "Slop Meter couldn't create {}: {e}",
+            dir.display()
+        ));
         return ExitCode::FAILURE;
     }
     let port_file = dir.join("port");
@@ -60,7 +68,10 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>) -> ExitCode {
     let lock = match std::fs::File::create(dir.join("lock")) {
         Ok(lock) => lock,
         Err(e) => {
-            eprintln!("couldn't open the lock file: {e}");
+            platform::alert(&format!(
+                "Slop Meter couldn't write to {}: {e}",
+                dir.display()
+            ));
             return ExitCode::FAILURE;
         }
     };
@@ -69,7 +80,9 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>) -> ExitCode {
             .ok()
             .and_then(|p| p.parse::<u16>().ok());
         if open && !port.is_some_and(|port| ask_to_open(port, date).is_ok()) {
-            eprintln!("Slop Meter is already running, but didn't answer");
+            platform::alert(
+                "Slop Meter is already running, but doesn't answer. Quit it, then start it again.",
+            );
             return ExitCode::FAILURE;
         }
         return ExitCode::SUCCESS;
@@ -101,9 +114,17 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>) -> ExitCode {
         }
     });
 
+    if mode != Mode::Mock {
+        let proxy = proxy.clone();
+        std::thread::spawn(move || {
+            update::watch(|version| proxy.send_event(Msg::Update(version)).is_ok())
+        });
+    }
+
     let mut tray = None;
     let mut child: Option<Sender<Arc<str>>> = None;
     let mut data: Option<Arc<str>> = None;
+    let mut newer: Option<String> = None;
     let mut open_when_ready = open;
     let mut date = date;
     event_loop.run(move |event, _, flow| {
@@ -112,9 +133,18 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>) -> ExitCode {
         let mut show = false;
         match event {
             Event::NewEvents(StartCause::Init) => {
-                tray = Tray::new(forge)
-                    .map_err(|e| eprintln!("no tray icon: {e}"))
-                    .ok()
+                // On Linux this panics when the tray library is missing.
+                tray = match catch_unwind(|| Tray::new(forge)) {
+                    Ok(Ok(tray)) => Some(tray),
+                    Ok(Err(e)) => {
+                        eprintln!("no tray icon: {e}");
+                        None
+                    }
+                    Err(_) => {
+                        platform::alert(platform::NO_TRAY);
+                        None
+                    }
+                }
             }
             #[cfg(target_os = "macos")]
             Event::Reopen { .. } => {
@@ -135,12 +165,27 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>) -> ExitCode {
                 date = requested;
                 show = true;
             }
-            Event::UserEvent(Msg::WindowClosed) => child = None,
+            Event::UserEvent(Msg::Update(version)) => {
+                if let Some(tray) = &mut tray {
+                    tray.offer_update(&version);
+                }
+                if let Some(child) = &child {
+                    let _ = child.send(window::update_line(&version).into());
+                }
+                newer = Some(version);
+            }
+            Event::UserEvent(Msg::WindowClosed { failed }) => {
+                child = None;
+                if failed {
+                    platform::alert(platform::NO_WINDOW);
+                }
+            }
             Event::UserEvent(Msg::Menu(id)) => match id.0.as_str() {
                 OPEN => {
                     date = None;
                     show = true;
                 }
+                UPDATE => drop(webbrowser::open(update::PAGE)),
                 SYNC => drop(refresh.send(())),
                 LOGIN => {
                     if let Some(tray) = &tray {
@@ -163,9 +208,14 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>) -> ExitCode {
                     Ok(tx) => {
                         let _ = tx.send(window::show_line(date).into());
                         let _ = tx.send(json.clone());
+                        if let Some(version) = &newer {
+                            let _ = tx.send(window::update_line(version).into());
+                        }
                         child = Some(tx);
                     }
-                    Err(e) => eprintln!("couldn't open the window: {e}"),
+                    Err(e) => platform::alert(&format!(
+                        "Slop Meter couldn't open its window: {e}. If you moved the app, quit it and start it again."
+                    )),
                 },
                 (None, None) => open_when_ready = true,
             }
@@ -232,13 +282,14 @@ fn spawn_window(forge: Forge, proxy: &EventLoopProxy<Msg>) -> std::io::Result<Se
     });
     let proxy = proxy.clone();
     std::thread::spawn(move || {
-        let _ = child.wait();
-        let _ = proxy.send_event(Msg::WindowClosed);
+        let failed = !child.wait().is_ok_and(|status| status.success());
+        let _ = proxy.send_event(Msg::WindowClosed { failed });
     });
     Ok(tx)
 }
 
 const OPEN: &str = "open";
+const UPDATE: &str = "update";
 const SYNC: &str = "sync";
 const LOGIN: &str = "login";
 const QUIT: &str = "quit";
@@ -246,7 +297,9 @@ const QUIT: &str = "quit";
 struct Tray {
     forge: Forge,
     icon: TrayIcon,
+    menu: Menu,
     login: CheckMenuItem,
+    update: Option<MenuItem>,
 }
 
 impl Tray {
@@ -268,7 +321,7 @@ impl Tray {
         ])?;
         let size = 36;
         let icon = TrayIconBuilder::new()
-            .with_menu(Box::new(menu))
+            .with_menu(Box::new(menu.clone()))
             .with_icon(Icon::from_rgba(
                 skyline(
                     size,
@@ -283,7 +336,27 @@ impl Tray {
             )?)
             .with_icon_as_template(true)
             .build()?;
-        Ok(Tray { forge, icon, login })
+        Ok(Tray {
+            forge,
+            icon,
+            menu,
+            login,
+            update: None,
+        })
+    }
+
+    fn offer_update(&mut self, version: &str) {
+        let text = format!("Get Slop Meter {version}");
+        match &self.update {
+            Some(item) => item.set_text(text),
+            None => {
+                let item = MenuItem::with_id(UPDATE, text, true, None);
+                if let Err(e) = self.menu.insert(&item, 0) {
+                    eprintln!("couldn't add the update to the menu: {e}");
+                }
+                self.update = Some(item);
+            }
+        }
     }
 
     fn show(&self, lines: u64, mrs: usize) {

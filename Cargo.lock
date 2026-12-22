@@ -3807,8 +3807,10 @@ version = "0.1.1"
 dependencies = [
  "dioxus",
  "dioxus-ssr",
+ "gtk",
  "jiff",
  "native-tls",
+ "rfd",
  "serde",
  "serde_json",
  "tokio",

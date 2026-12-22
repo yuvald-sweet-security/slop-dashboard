@@ -3,7 +3,7 @@
 use jiff::Timestamp;
 use serde::Deserialize;
 
-use crate::forge::{FileStat, Page, PageInfo, count, parse, run};
+use crate::forge::{FileStat, Page, PageInfo, Problem, count, parse, run};
 use crate::stats::Mr;
 
 const QUERY: &str = "query($after: Time, $before: Time, $cursor: String) { currentUser { \
@@ -12,7 +12,7 @@ const QUERY: &str = "query($after: Time, $before: Time, $cursor: String) { curre
     nodes { iid mergedAt sourceBranch targetBranch project { fullPath } diffStats { path additions deletions } } } } }";
 
 /// `glab`'s default server, which `GITLAB_HOST` overrides.
-pub fn host() -> Result<String, String> {
+pub fn host() -> Result<String, Problem> {
     let out = run("glab", &["config", "get", "host"])?;
     let host = String::from_utf8_lossy(&out).trim().to_string();
     Ok(if host.is_empty() {
@@ -27,7 +27,7 @@ pub fn fetch_page(
     after: Timestamp,
     before: Timestamp,
     cursor: Option<&str>,
-) -> Result<Page, String> {
+) -> Result<Page, Problem> {
     let query = format!("query={QUERY}");
     let (after, before) = (format!("after={after}"), format!("before={before}"));
     let cursor = cursor.map(|c| format!("cursor={c}"));
@@ -36,7 +36,7 @@ pub fn fetch_page(
     if let Some(cursor) = &cursor {
         args.extend(["-f", cursor]);
     }
-    parse_page(&run("glab", &args)?).map_err(|e| format!("GitLab: {e}"))
+    parse_page(&run("glab", &args)?)
 }
 
 #[derive(Deserialize)]
@@ -71,10 +71,11 @@ struct Project {
     full_path: String,
 }
 
-fn parse_page(body: &[u8]) -> Result<Page, String> {
-    let user = parse::<Data>(body)?
+fn parse_page(body: &[u8]) -> Result<Page, Problem> {
+    let user = parse::<Data>(body)
+        .map_err(|e| format!("GitLab: {e}"))?
         .and_then(|d| d.current_user)
-        .ok_or("glab isn't logged in")?;
+        .ok_or(Problem::LoggedOut)?;
     let Connection { page_info, nodes } = user.authored_merge_requests;
     Ok(Page {
         mrs: nodes.into_iter().filter_map(to_mr).collect(),
@@ -112,6 +113,6 @@ mod tests {
     #[test]
     fn a_missing_login_is_reported() {
         let error = parse_page(br#"{"data":{"currentUser":null}}"#).unwrap_err();
-        assert!(error.contains("logged in"));
+        assert_eq!(error, Problem::LoggedOut);
     }
 }
