@@ -48,7 +48,9 @@ jobs:
           merge-multiple: true
       - name: Unpack
         run: |
-          Expand-Archive bin/slop-meter-x86_64-pc-windows-msvc.zip dist
+          mkdir dist
+          Expand-Archive bin/slop-meter-x86_64-pc-windows-msvc.zip x86_64
+          Move-Item x86_64/slop-meter.exe dist/slop-meter-x86_64.exe
           Expand-Archive bin/slop-meter-aarch64-pc-windows-msvc.zip arm64
           Move-Item arm64/slop-meter.exe dist/slop-meter-arm64.exe
       - uses: actions/upload-artifact@v7
