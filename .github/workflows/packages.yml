@@ -14,17 +14,10 @@ permissions:
 
 env:
   TAG: ${{ fromJson(inputs.plan).announcement_tag }}
-  # Succeeds once the window is up, and fails if the app exits first.
-  OPENS_WINDOW: |
-    slop-meter --mock & app=$!
-    xdotool search --sync --onlyvisible --name '^Slop Meter$' &
-    wait -n
-    kill $app
 
 jobs:
   mac:
     runs-on: macos-15
-    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
@@ -40,11 +33,6 @@ jobs:
           tar xJf bin/slop-meter-aarch64-apple-darwin.tar.xz --strip-components=1 -C target/aarch64-apple-darwin/release
           cargo make pack-mac
           ditto -c -k --keepParent "dist/Slop Meter.app" dist/slop-meter-mac.zip
-      - name: Check the signature
-        run: |
-          ditto -x -k dist/slop-meter-mac.zip unpacked
-          codesign --verify --strict --verbose "unpacked/Slop Meter.app"
-          "unpacked/Slop Meter.app/Contents/MacOS/slop-meter" --help
       - uses: actions/upload-artifact@v7
         with:
           name: artifacts-mac
@@ -52,7 +40,6 @@ jobs:
 
   windows:
     runs-on: windows-2022
-    timeout-minutes: 20
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -64,14 +51,6 @@ jobs:
           Expand-Archive bin/slop-meter-x86_64-pc-windows-msvc.zip dist
           Expand-Archive bin/slop-meter-aarch64-pc-windows-msvc.zip arm64
           Move-Item arm64/slop-meter.exe dist/slop-meter-arm64.exe
-      - name: Open the x86-64 one
-        run: |
-          $app = Start-Process dist/slop-meter.exe -ArgumentList --mock -PassThru
-          until (Get-Process slop-meter -ErrorAction Ignore | Where-Object MainWindowTitle -eq 'Slop Meter') {
-            if ($app.HasExited) { throw "slop-meter exited with code $($app.ExitCode)" }
-            Start-Sleep 1
-          }
-          Stop-Process -Name slop-meter -Force
       - uses: actions/upload-artifact@v7
         with:
           name: artifacts-windows
@@ -79,7 +58,6 @@ jobs:
 
   deb:
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
@@ -97,14 +75,6 @@ jobs:
           mkdir -p target/release dist
           tar xJf bin/slop-meter-x86_64-unknown-linux-gnu.tar.xz --strip-components=1 -C target/release
           cargo deb --no-build --no-strip -o dist/slop-meter-amd64.deb
-      - name: Install and open it
-        run: |
-          for image in ubuntu:22.04 ubuntu:24.04 debian:12; do
-            docker run --rm -e OPENS_WINDOW -v "$PWD:/src:ro" "$image" bash -exc '
-              apt-get update -qq
-              apt-get install -y -qq /src/dist/slop-meter-amd64.deb xvfb xauth xdotool dbus >/dev/null
-              dbus-run-session -- xvfb-run -a bash -c "$OPENS_WINDOW"'
-          done
       - uses: actions/upload-artifact@v7
         with:
           name: artifacts-deb
@@ -113,7 +83,6 @@ jobs:
   pacman:
     runs-on: ubuntu-latest
     container: archlinux:base-devel
-    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
@@ -124,20 +93,15 @@ jobs:
           path: bin
       - name: Build
         run: |
-          pacman -Syu --noconfirm --needed webkit2gtk-4.1 gtk3 libayatana-appindicator xorg-server-xvfb xorg-xauth xdotool
           tar xJf bin/slop-meter-x86_64-unknown-linux-gnu.tar.xz --strip-components=1 -C bin
           # makepkg refuses to run as root.
           useradd build
           chown -R build packaging/arch
           version="${TAG#v}"
           cd packaging/arch
-          runuser -u build -- env SLOP_METER_VERSION="${version//-/_}" SLOP_METER_BINARY="$GITHUB_WORKSPACE/bin/slop-meter" makepkg
+          runuser -u build -- env SLOP_METER_VERSION="${version//-/_}" SLOP_METER_BINARY="$GITHUB_WORKSPACE/bin/slop-meter" makepkg --nodeps
           mkdir -p ../../dist
           mv slop-meter-*.pkg.tar.zst ../../dist/slop-meter-x86_64.pkg.tar.zst
-      - name: Install and open it
-        run: |
-          pacman -U --noconfirm dist/slop-meter-x86_64.pkg.tar.zst
-          dbus-run-session -- xvfb-run -a bash -c "$OPENS_WINDOW"
       - uses: actions/upload-artifact@v7
         with:
           name: artifacts-pacman

@@ -7,14 +7,9 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
-stages:
-  - check
-  - bundle
-
 variables:
   CARGO_HOME: $CI_PROJECT_DIR/.cargo
   BINSTALL_VERSION: 1.31.0
-  XWIN_ACCEPT_LICENSE: "true"
   KUBERNETES_CPU_REQUEST: 3
   KUBERNETES_MEMORY_REQUEST: 8Gi
 
@@ -23,9 +18,9 @@ variables:
     - export PATH="$CARGO_HOME/bin:$PATH"
     - mkdir -p "$CARGO_HOME/bin"
     - apt-get update -qq
-    - apt-get install -y -qq --no-install-recommends $PACKAGES
+    - apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
     - curl -fsSL "https://github.com/cargo-bins/cargo-binstall/releases/download/v$BINSTALL_VERSION/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" | tar -xz -C "$CARGO_HOME/bin"
-    - cargo binstall --no-confirm cargo-make@0.37.24 $TOOLS
+    - cargo binstall --no-confirm cargo-make@0.37.24
   cache:
     key:
       prefix: $CI_JOB_NAME
@@ -33,59 +28,14 @@ variables:
     paths:
       - .cargo/registry
 
-.linux:
-  extends: .rust
-  variables:
-    PACKAGES: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
-
-.bundle:
-  stage: bundle
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  artifacts:
-    name: slop-meter-$CI_JOB_NAME_SLUG
-    paths: [dist/]
-    expire_in: 30 days
-
 lint:
-  extends: .linux
-  stage: check
+  extends: .rust
   script:
     - rustup component add clippy rustfmt
     - cargo make format
     - cargo make lint
 
 test:
-  extends: .linux
-  stage: check
+  extends: .rust
   script:
     - cargo make test
-
-mac:
-  extends: [.rust, .bundle]
-  variables:
-    KUBERNETES_NODE_SELECTOR_ARCH: kubernetes.io/arch=arm64
-    PACKAGES: clang llvm
-    TOOLS: apple-codesign@0.29.0
-  script:
-    - rustup target add aarch64-apple-darwin
-    - cargo make bundle-mac
-
-windows:
-  extends: [.rust, .bundle]
-  variables:
-    KUBERNETES_NODE_SELECTOR_ARCH: kubernetes.io/arch=amd64
-    PACKAGES: clang lld llvm
-    TOOLS: cargo-xwin@0.25.0
-    XWIN_ARCH: x86_64
-  script:
-    - rustup target add x86_64-pc-windows-msvc
-    - cargo make bundle-windows
-
-linux:
-  extends: [.linux, .bundle]
-  variables:
-    KUBERNETES_NODE_SELECTOR_ARCH: kubernetes.io/arch=amd64
-    TOOLS: cargo-deb@3.8.0
-  script:
-    - cargo make bundle-linux
