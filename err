@@ -1,0 +1,22 @@
+  × We encountered an issue trying to read your workspace
+  ├─▶   × `cargo metadata` execution failed
+  │   
+  ╰─▶ `cargo metadata` exited with an error:     Updating crates.io index
+      warning: failed to write cache, path: /Users/yuvald/.cargo/registry/index/index.crates.io-
+      1949cf8c6b5b557f/.cache/di/ox/dioxus-ssr, error: Operation not permitted (os error 1)
+       Downloading crates ...
+      error: failed to download `dirs-sys v0.5.0`
+      
+      Caused by:
+        unable to get packages from source
+      
+      Caused by:
+        failed to unpack package `dirs-sys v0.5.0`
+      
+      Caused by:
+        failed to create directory `/Users/yuvald/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/dirs-sys-0.5.0`
+      
+      Caused by:
+        Operation not permitted (os error 1)
+      
+

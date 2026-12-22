@@ -1,0 +1,16 @@
+# Packages the released binary. SLOP_METER_VERSION and SLOP_METER_BINARY come from the release workflow.
+pkgname=slop-meter
+pkgver=${SLOP_METER_VERSION:?}
+pkgrel=1
+pkgdesc='A menu bar app that shows how much slop you merged today'
+arch=(x86_64)
+url='https://github.com/yuvald-sweet-security/slop-dashboard'
+depends=(webkit2gtk-4.1 gtk3 libayatana-appindicator xz)
+optdepends=('glab: read merges from GitLab' 'github-cli: read merges from GitHub')
+options=(!strip !debug)
+
+package() {
+    install -Dm755 "$SLOP_METER_BINARY" "$pkgdir/usr/bin/slop-meter"
+    install -Dm644 "$startdir/../slop-meter.desktop" -t "$pkgdir/usr/share/applications"
+    install -Dm644 "$startdir/../icon.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/slop-meter.svg"
+}

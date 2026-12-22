@@ -26,7 +26,19 @@ Windows (x86-64, PowerShell):
 irm https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-installer.ps1 | iex; & "$HOME\.cargo\bin\slop-meter.exe"
 ```
 
-On Linux the app needs WebKitGTK 4.1, GTK 3 and libayatana-appindicator.
+On Linux that needs WebKitGTK 4.1, GTK 3 and libayatana-appindicator. The packages install them for you.
+
+Arch Linux:
+
+```bash
+wget https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-x86_64.pkg.tar.zst && sudo pacman -U slop-meter-x86_64.pkg.tar.zst
+```
+
+Debian and Ubuntu:
+
+```bash
+wget https://github.com/yuvald-sweet-security/slop-dashboard/releases/latest/download/slop-meter-amd64.deb && sudo apt install ./slop-meter-amd64.deb
+```
 
 To build it yourself, with Rust and, on Linux, the development packages of those libraries:
 

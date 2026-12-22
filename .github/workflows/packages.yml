@@ -1,0 +1,88 @@
+# Wraps the released Linux binary in a .deb and a pacman package. release.yml calls it and publishes both.
+name: Packages
+
+on:
+  workflow_call:
+    inputs:
+      plan:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ fromJson(inputs.plan).announcement_tag }}
+  # Succeeds once the window is up, and fails if the app exits first.
+  OPENS_WINDOW: |
+    slop-meter --mock & app=$!
+    xdotool search --sync --onlyvisible --name '^Slop Meter$' &
+    wait -n
+    kill $app
+
+jobs:
+  deb:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: artifacts-build-local-x86_64-unknown-linux-gnu
+          path: bin
+      - name: Build
+        run: |
+          # cargo-deb looks up the binary's libraries among the installed packages.
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-0 libayatana-appindicator3-1
+          cargo install --locked cargo-deb@3.8.0
+          mkdir -p target/release dist
+          tar xJf bin/slop-meter-x86_64-unknown-linux-gnu.tar.xz --strip-components=1 -C target/release
+          cargo deb --no-build --no-strip -o dist/slop-meter-amd64.deb
+      - name: Install and open it
+        run: |
+          for image in ubuntu:22.04 ubuntu:24.04 debian:12; do
+            docker run --rm -e OPENS_WINDOW -v "$PWD:/src:ro" "$image" bash -exc '
+              apt-get update -qq
+              apt-get install -y -qq /src/dist/slop-meter-amd64.deb xvfb xauth xdotool dbus >/dev/null
+              dbus-run-session -- xvfb-run -a bash -c "$OPENS_WINDOW"'
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: artifacts-deb
+          path: dist/slop-meter-amd64.deb
+
+  pacman:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: artifacts-build-local-x86_64-unknown-linux-gnu
+          path: bin
+      - name: Build
+        run: |
+          pacman -Syu --noconfirm --needed webkit2gtk-4.1 gtk3 libayatana-appindicator xorg-server-xvfb xorg-xauth xdotool
+          tar xJf bin/slop-meter-x86_64-unknown-linux-gnu.tar.xz --strip-components=1 -C bin
+          # makepkg refuses to run as root.
+          useradd build
+          chown -R build packaging/arch
+          version="${TAG#v}"
+          cd packaging/arch
+          runuser -u build -- env SLOP_METER_VERSION="${version//-/_}" SLOP_METER_BINARY="$GITHUB_WORKSPACE/bin/slop-meter" makepkg
+          mkdir -p ../../dist
+          mv slop-meter-*.pkg.tar.zst ../../dist/slop-meter-x86_64.pkg.tar.zst
+      - name: Install and open it
+        run: |
+          pacman -U --noconfirm dist/slop-meter-x86_64.pkg.tar.zst
+          dbus-run-session -- xvfb-run -a bash -c "$OPENS_WINDOW"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: artifacts-pacman
+          path: dist/slop-meter-x86_64.pkg.tar.zst

@@ -38,9 +38,9 @@ features = ["static-openssl"]
 [package.metadata.deb]
 maintainer = "Yuval Deutscher"
 section = "devel"
-extended-description = "Shows merged MRs and changed lines across every GitLab project as a city."
+extended-description = "Shows merged MRs and changed lines across every GitLab or GitHub project as a city."
 depends = "$auto, libayatana-appindicator3-1"
-recommends = "glab"
+recommends = "glab | gh"
 assets = [
     ["target/release/slop-meter", "usr/bin/", "755"],
     ["packaging/slop-meter.desktop", "usr/share/applications/", "644"],
