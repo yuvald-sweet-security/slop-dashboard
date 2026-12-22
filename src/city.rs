@@ -104,7 +104,7 @@ impl City {
                 let (x, y) = at(a, b);
                 match repos.get(i) {
                     Some(repo) => {
-                        let height = 7.0 + (repo.lines as f64 / most).sqrt() * max_height;
+                        let height = 7.0 + (repo.lines as f64).ln_1p() / most.ln_1p() * max_height;
                         placed.push((a + b, building(repo, d, x, y, half, height)));
                     }
                     None => lots.push(polygon(&[
@@ -334,6 +334,27 @@ mod tests {
                 "{repos} repos"
             );
         }
+    }
+
+    #[test]
+    fn one_huge_repository_leaves_the_others_visible() {
+        let mut day = day(3);
+        for (repo, lines) in day.repos.iter_mut().zip([100_000, 100, 0]) {
+            repo.lines = lines;
+        }
+        let city = City::new(&day);
+        let height = |name: &str| {
+            let b = city.buildings.iter().find(|b| b.stat.repo == name).unwrap();
+            let (_, wall) = &b.faces[0];
+            let ys: Vec<f64> = wall
+                .split(' ')
+                .map(|p| p.split_once(',').unwrap().1.parse().unwrap())
+                .collect();
+            ys[0] - ys[3]
+        };
+        let (huge, small, empty) = (height("town/r0"), height("town/r1"), height("town/r2"));
+        assert!(small > huge * 0.35 && small < huge, "{small} of {huge}");
+        assert!(empty > 0.0 && empty < small);
     }
 
     #[test]
