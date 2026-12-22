@@ -55,10 +55,22 @@ The app reads your merges through a command-line tool that you have to be logged
 
 | | Tool | Log in |
 |---|---|---|
-| `slop-meter` or `slop-meter --gitlab` | [`glab`](https://gitlab.com/gitlab-org/cli) | `glab auth login` |
+| `slop-meter --gitlab` (the default) | [`glab`](https://gitlab.com/gitlab-org/cli) | `glab auth login` |
 | `slop-meter --github` | [`gh`](https://cli.github.com) | `gh auth login` |
 
 GitLab mode uses `glab`'s default server. To change it, run `glab config set -g host gitlab.example.com`. Both modes can run at the same time, each with its own menu bar icon.
+
+To make GitHub the default, put this in `config.toml`. `--gitlab` and `--github` still win over it:
+
+```toml
+forge = "github"
+```
+
+| | Config file |
+|---|---|
+| macOS | `~/Library/Application Support/Slop Meter/config.toml` |
+| Linux | `~/.config/slop-meter/config.toml` |
+| Windows | `%APPDATA%\Slop Meter\config.toml` |
 
 The Mac app takes the same arguments, for example `open -n "Slop Meter.app" --args --github`.
 
@@ -86,6 +98,7 @@ slop-meter --date 2026-12-21
 |---|---|
 | `src/forge.rs` | what counts as a line, and what GitLab and GitHub share |
 | `src/gitlab.rs`, `src/github.rs` | the queries |
+| `src/config.rs` | the config file |
 | `src/sync.rs` | when to fetch |
 | `src/stats.rs` | days, weeks and months |
 | `src/city.rs`, `src/ui.rs`, `src/style.css` | the page |

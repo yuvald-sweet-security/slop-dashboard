@@ -13,7 +13,8 @@ use crate::{github, gitlab, platform};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
 pub enum Forge {
     #[default]
     GitLab,

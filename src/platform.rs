@@ -30,6 +30,17 @@ pub fn data_dir() -> PathBuf {
     }
 }
 
+pub fn config_file() -> PathBuf {
+    let dir = if cfg!(target_os = "macos") {
+        home().join("Library/Application Support/Slop Meter")
+    } else if cfg!(windows) {
+        env_dir("APPDATA", "AppData/Roaming").join("Slop Meter")
+    } else {
+        env_dir("XDG_CONFIG_HOME", ".config").join("slop-meter")
+    };
+    dir.join("config.toml")
+}
+
 /// `glab` or `gh`, also from the usual install locations: apps started at login don't get the shell's PATH.
 pub fn cli(name: &str) -> Command {
     let name = format!("{name}{}", std::env::consts::EXE_SUFFIX);
