@@ -25,14 +25,14 @@ jobs:
           persist-credentials: false
       - name: Build
         env:
-          RCODESIGN: 0.29.0
-          RCODESIGN_SHA256: dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002
+          SIGNER_VERSION: 0.29.0
+          SIGNER_SHA256: dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002
         run: |
           sudo apt-get update
           sudo apt-get install -y clang llvm
           cargo install --locked cargo-make@0.37.24
-          curl -sSLf -o rcodesign.tar.gz "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F$RCODESIGN/apple-codesign-$RCODESIGN-x86_64-unknown-linux-musl.tar.gz"
-          echo "$RCODESIGN_SHA256  rcodesign.tar.gz" | sha256sum -c
+          curl -sSLf -o rcodesign.tar.gz "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F$SIGNER_VERSION/apple-codesign-$SIGNER_VERSION-x86_64-unknown-linux-musl.tar.gz"
+          echo "$SIGNER_SHA256  rcodesign.tar.gz" | sha256sum -c
           sudo tar xzf rcodesign.tar.gz --strip-components=1 --wildcards -C /usr/local/bin '*/rcodesign'
           rustup target add aarch64-apple-darwin
           cargo make bundle-mac
