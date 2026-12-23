@@ -1,6 +1,6 @@
 [package]
 name = "slop-meter"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 description = "A menu bar app that shows how much slop you merged today"
 repository = "https://github.com/yuvald-sweet-security/slop-dashboard"
