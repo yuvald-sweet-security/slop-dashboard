@@ -9,7 +9,7 @@ use crate::stats::Mr;
 const QUERY: &str = "query($after: Time, $before: Time, $cursor: String) { currentUser { \
     authoredMergeRequests(state: merged, mergedAfter: $after, mergedBefore: $before, first: 50, after: $cursor, sort: MERGED_AT_DESC) { \
     pageInfo { hasNextPage endCursor } \
-    nodes { iid mergedAt sourceBranch targetBranch project { fullPath } diffStats { path additions deletions } } } } }";
+    nodes { iid mergedAt sourceBranch targetBranch project { id fullPath } diffStats { path additions deletions } } } } }";
 
 /// `glab`'s default server, which `GITLAB_HOST` overrides.
 pub fn host() -> Result<String, Problem> {
@@ -68,6 +68,7 @@ struct Node {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Project {
+    id: String,
     full_path: String,
 }
 
@@ -87,6 +88,7 @@ fn to_mr(node: Node) -> Option<Mr> {
     let files = node.diff_stats.unwrap_or_default();
     let (added, deleted) = count(&node.source_branch, &node.target_branch, &files);
     Some(Mr {
+        repo_id: node.project.id,
         repo: node.project.full_path,
         iid: node.iid.parse().ok()?,
         merged_at: node.merged_at?.as_second(),
@@ -103,10 +105,11 @@ mod tests {
     fn reads_a_page() {
         let body = br#"{"data":{"currentUser":{"authoredMergeRequests":{"pageInfo":{"hasNextPage":true,"endCursor":"abc"},"nodes":[
             {"iid":"7","mergedAt":"2026-12-22T07:50:22Z","sourceBranch":"feat/x","targetBranch":"main",
-            "project":{"fullPath":"town/hall"},"diffStats":[{"path":"src/a.rs","additions":10,"deletions":4},{"path":"Cargo.lock","additions":900,"deletions":800}]}]}}}}"#;
+            "project":{"id":"gid://gitlab/Project/3","fullPath":"town/hall"},"diffStats":[{"path":"src/a.rs","additions":10,"deletions":4},{"path":"Cargo.lock","additions":900,"deletions":800}]}]}}}}"#;
         let page = parse_page(body).unwrap();
         assert_eq!(page.next.as_deref(), Some("abc"));
         assert_eq!(page.mrs[0].name(), "hall#7");
+        assert_eq!(page.mrs[0].repo_id, "gid://gitlab/Project/3");
         assert_eq!((page.mrs[0].added, page.mrs[0].deleted), (10, 4));
     }
 

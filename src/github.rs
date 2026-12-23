@@ -10,7 +10,7 @@ pub const HOST: &str = "github.com";
 const QUERY: &str = "query($search: String!, $cursor: String) { \
     search(query: $search, type: ISSUE, first: 25, after: $cursor) { \
     pageInfo { hasNextPage endCursor } \
-    nodes { ... on PullRequest { number mergedAt headRefName baseRefName additions deletions repository { nameWithOwner } \
+    nodes { ... on PullRequest { number mergedAt headRefName baseRefName additions deletions repository { id nameWithOwner } \
     files(first: 100) { nodes { path additions deletions } } } } } }";
 
 pub fn fetch_page(
@@ -62,6 +62,7 @@ struct Node {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Repository {
+    id: String,
     name_with_owner: String,
 }
 #[derive(Deserialize)]
@@ -90,6 +91,7 @@ fn to_mr(node: Node) -> Mr {
     });
     let (added, deleted) = count(&node.head_ref_name, &node.base_ref_name, &files);
     Mr {
+        repo_id: node.repository.id,
         repo: node.repository.name_with_owner,
         iid: node.number,
         merged_at: node.merged_at.as_second(),
@@ -106,10 +108,11 @@ mod tests {
     fn reads_a_page_and_counts_unlisted_files() {
         let body = br#"{"data":{"search":{"pageInfo":{"hasNextPage":false,"endCursor":"abc"},"nodes":[
             {"number":7,"mergedAt":"2026-12-22T07:50:22Z","headRefName":"feat/x","baseRefName":"main","additions":915,"deletions":804,
-            "repository":{"nameWithOwner":"town/hall"},"files":{"nodes":[{"path":"src/a.rs","additions":10,"deletions":4},{"path":"Cargo.lock","additions":900,"deletions":800}]}}]}}}"#;
+            "repository":{"id":"R_3","nameWithOwner":"town/hall"},"files":{"nodes":[{"path":"src/a.rs","additions":10,"deletions":4},{"path":"Cargo.lock","additions":900,"deletions":800}]}}]}}}"#;
         let page = parse_page(body).unwrap();
         assert_eq!(page.next, None);
         assert_eq!(page.mrs[0].name(), "hall#7");
+        assert_eq!(page.mrs[0].repo_id, "R_3");
         assert_eq!((page.mrs[0].added, page.mrs[0].deleted), (15, 4));
     }
 

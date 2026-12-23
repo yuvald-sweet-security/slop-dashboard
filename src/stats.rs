@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Mr {
+    /// The forge's ID for the repository, which stays when it moves or is renamed.
+    pub repo_id: String,
+    /// Its current path.
     pub repo: String,
     pub iid: u64,
     pub merged_at: i64,
@@ -286,6 +289,7 @@ mod tests {
     }
     fn mr(repo: &str, when: &str, lines: u64) -> Mr {
         Mr {
+            repo_id: repo.into(),
             repo: repo.into(),
             iid: 1,
             merged_at: at(when).timestamp().as_second(),

@@ -44,6 +44,7 @@ impl Dice {
         let repo = self.roll(16).min(self.roll(16)) as usize;
         let size = 1 << self.roll(10);
         Mr {
+            repo_id: REPOS[repo].into(),
             repo: REPOS[repo].into(),
             iid,
             merged_at,

@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use crate::forge::Problem;
 use crate::stats::Mr;
 
-/// Version of the counting rules the stored line counts were made with.
-const RULES: u32 = 1;
+/// Version of what is stored: the fields of `Mr` and the counting rules. Other versions are fetched again.
+const RULES: u32 = 2;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Store {
@@ -18,6 +18,9 @@ pub struct Store {
     /// Every merge from `covered_from` up to `synced_to` is in `mrs` (Unix seconds).
     pub covered_from: Option<i64>,
     pub synced_to: Option<i64>,
+    /// When the last month was last read again to find repositories that moved.
+    #[serde(default)]
+    pub moves_checked: Option<i64>,
     /// The server the history came from.
     #[serde(default)]
     pub host: Option<String>,
@@ -53,12 +56,18 @@ impl Store {
         self.host = Some(host.into());
     }
 
+    /// Adds merges. Older ones follow a repository that has a new path.
     pub fn merge(&mut self, mrs: Vec<Mr>) {
         for mr in mrs {
+            for known in &mut self.mrs {
+                if known.repo_id == mr.repo_id && known.repo != mr.repo {
+                    known.repo.clone_from(&mr.repo);
+                }
+            }
             match self
                 .mrs
                 .iter_mut()
-                .find(|m| m.iid == mr.iid && m.repo == mr.repo)
+                .find(|m| m.iid == mr.iid && m.repo_id == mr.repo_id)
             {
                 Some(known) => *known = mr,
                 None => self.mrs.push(mr),
@@ -74,6 +83,7 @@ mod tests {
 
     fn mr(iid: u64, merged_at: i64, added: u64) -> Mr {
         Mr {
+            repo_id: "1".into(),
             repo: "a/b".into(),
             iid,
             merged_at,
@@ -90,6 +100,23 @@ mod tests {
         assert_eq!(store.mrs.len(), 1);
         store.set_host("b.example");
         assert!(store.mrs.is_empty());
+    }
+
+    #[test]
+    fn a_moved_repository_takes_its_merges_along() {
+        let mut store = Store::default();
+        let other = Mr {
+            repo_id: "2".into(),
+            ..mr(1, 5, 1)
+        };
+        store.merge(vec![mr(1, 10, 1), mr(2, 20, 1), other]);
+        let moved = Mr {
+            repo: "c/b".into(),
+            ..mr(2, 20, 1)
+        };
+        store.merge(vec![moved]);
+        let repos: Vec<_> = store.mrs.iter().map(|m| (&*m.repo, m.iid)).collect();
+        assert_eq!(repos, [("a/b", 1), ("c/b", 1), ("c/b", 2)]);
     }
 
     #[test]

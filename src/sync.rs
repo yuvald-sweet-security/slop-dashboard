@@ -15,6 +15,9 @@ const JITTER_SECS: i64 = 60;
 const SETUP_SECS: i64 = 60;
 const MAX_BACKOFF_SECS: i64 = 60 * 60;
 const OVERLAP: SignedDuration = SignedDuration::from_hours(24);
+/// How far back, and how often, to look for repositories that moved.
+const MOVES: SignedDuration = SignedDuration::from_hours(31 * 24);
+const MOVES_SECS: i64 = 24 * 60 * 60;
 const HISTORY: SignedDuration = SignedDuration::from_hours(400 * 24);
 /// Pause between the pages of one sync.
 const PAGE_PAUSE: Duration = Duration::from_secs(3);
@@ -91,12 +94,23 @@ fn step(
         .synced_to
         .is_some_and(|s| now_s - s < INTERVAL_SECS / 2);
     if !fresh || store.covered_from.is_none() {
+        let check_moves = store.moves_checked.is_none_or(|c| now_s - c >= MOVES_SECS);
         let from = match store.synced_to {
-            Some(s) => Timestamp::from_second(s).map_err(|e| e.to_string())? - OVERLAP,
+            Some(s) => {
+                let from = Timestamp::from_second(s).map_err(|e| e.to_string())? - OVERLAP;
+                if check_moves {
+                    from.min(now - MOVES)
+                } else {
+                    from
+                }
+            }
             None => now - window,
         };
         fetch_range(store, from, now, fetch, pause, save)?;
         store.synced_to = Some(now_s);
+        if check_moves {
+            store.moves_checked = Some(now_s);
+        }
         store.covered_from.get_or_insert(from.as_second());
     } else if let Some(covered) = store
         .covered_from
@@ -150,6 +164,7 @@ mod tests {
     }
     fn mr(iid: u64) -> Mr {
         Mr {
+            repo_id: "1".into(),
             repo: "a/b".into(),
             iid,
             merged_at: iid as i64,
@@ -179,6 +194,28 @@ mod tests {
             "windows must be contiguous"
         );
         assert_eq!(calls.len(), 14);
+    }
+
+    #[test]
+    fn looks_for_moved_repositories_once_a_day() {
+        let mut store = Store::default();
+        let calls = RefCell::new(Vec::new());
+        let fetch = |from: Timestamp, to: Timestamp, _: Option<&str>| {
+            calls.borrow_mut().push(to.duration_since(from));
+            Ok(Page {
+                mrs: vec![],
+                next: None,
+            })
+        };
+        let hour = SignedDuration::from_hours(1);
+        for hours in [0, 1, 24, 25] {
+            let now = now() + hour * hours;
+            step(&mut store, now, WINDOW, &fetch, &|| {}, &|_| {}).unwrap();
+        }
+        assert_eq!(
+            calls.into_inner(),
+            [WINDOW, OVERLAP + hour, MOVES, OVERLAP + hour]
+        );
     }
 
     #[test]
