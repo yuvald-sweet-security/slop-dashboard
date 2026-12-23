@@ -9,8 +9,8 @@ cargo-dist-version = "0.34.0"
 ci = "github"
 # People download the packages directly, so there are no install scripts.
 installers = []
-# Target platforms to build apps for (Rust target-triple syntax)
-targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
+# Target platforms to build apps for (Rust target-triple syntax). packages.yml builds the Mac app, on Linux.
+targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
 # Which actions to run on pull requests
 pr-run-mode = "plan"
 # Extra jobs that add files to the release

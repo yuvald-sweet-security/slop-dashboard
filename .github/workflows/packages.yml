@@ -16,29 +16,26 @@ env:
   TAG: ${{ fromJson(inputs.plan).announcement_tag }}
 
 jobs:
-  # GitHub's Mac runners are scarce, and packing doesn't need one.
+  # GitHub's Mac runners are scarce, so this builds and signs the app on Linux.
   mac:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: artifacts-build-local-aarch64-apple-darwin
-          path: bin
       - name: Build
         env:
           RCODESIGN: 0.29.0
           RCODESIGN_SHA256: dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002
         run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm
           cargo install --locked cargo-make@0.37.24
           curl -sSLf -o rcodesign.tar.gz "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F$RCODESIGN/apple-codesign-$RCODESIGN-x86_64-unknown-linux-musl.tar.gz"
           echo "$RCODESIGN_SHA256  rcodesign.tar.gz" | sha256sum -c
           sudo tar xzf rcodesign.tar.gz --strip-components=1 --wildcards -C /usr/local/bin '*/rcodesign'
-          mkdir -p target/aarch64-apple-darwin/release
-          tar xJf bin/slop-meter-aarch64-apple-darwin.tar.xz --strip-components=1 -C target/aarch64-apple-darwin/release
-          cargo make pack-mac
+          rustup target add aarch64-apple-darwin
+          cargo make bundle-mac
           cd dist
           zip -qry slop-meter-mac.zip "Slop Meter.app"
       - uses: actions/upload-artifact@v7
