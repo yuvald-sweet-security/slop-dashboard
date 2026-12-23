@@ -4,6 +4,8 @@ How much slop did you merge today? A menu bar app for macOS, Windows and Linux t
 
 Each repository is a building that grows with the lines you changed. Every lit window in the tower is a merged MR.
 
+![Slop city: repositories as buildings next to the tower of merged MRs, with made-up data](packaging/screenshot.png)
+
 ## Install
 
 | | Download |
