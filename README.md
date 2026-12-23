@@ -2,9 +2,9 @@
 
 How much slop did you merge today? A menu bar app for macOS, Windows and Linux that shows your merged MRs or PRs and changed lines across every project on GitLab or GitHub.
 
-Each repository is a building that grows with the lines you changed. Every lit window in the tower is a merged MR.
+Each repository is a building that grows with the lines you changed. Every lit window in the tower is a merged MR or PR.
 
-![Slop city: repositories as buildings next to the tower of merged MRs, with made-up data](packaging/screenshot.png)
+![Slop city: repositories as buildings next to the tower of merged PRs, with made-up data](packaging/screenshot.png)
 
 ## Install
 
@@ -80,7 +80,9 @@ The Mac app takes the same arguments, for example `open -n "Slop Meter.app" --ar
 
 The app looks for a newer release on GitHub twice a day. When there is one, the menu and the window link to it; nothing is installed by itself.
 
-Closing the window leaves the app in the menu bar. Its menu has Open, Sync Now, Start at Login and Quit.
+Closing the window leaves the app in the menu bar. Its menu has Open, Sync Now, Start at Login, Protect OLED Screen and Quit.
+
+Protect OLED Screen lowers the risk of burn-in: the picture moves by a few pixels every two minutes, and dims after ten minutes without mouse or keyboard input in the window.
 
 To look at another day, pass its date. This also works while the app is running, and Open goes back to today:
 
@@ -90,7 +92,7 @@ slop-meter --date 2026-12-21
 
 ## What counts
 
-- **MRs:** everything you authored that was merged, promotions included.
+- **MRs and PRs:** everything you authored that was merged, promotions included.
 - **Lines:** added plus deleted, without lockfiles, vendored, generated, snapshot and fixture files, or `env/*` and `build/*` promotions.
 - **Building heights** are on a logarithmic scale.
 - **Weeks** start on Sunday.
@@ -109,7 +111,7 @@ slop-meter --date 2026-12-21
 | `src/setup.rs` | what to do when the tool is missing or not logged in |
 | `src/sync.rs` | when to fetch |
 | `src/stats.rs` | days, weeks and months |
-| `src/city.rs`, `src/ui.rs`, `src/style.css` | the page |
+| `src/city.rs`, `src/ui.rs`, `src/style.css`, `src/idle.js` | the page |
 | `src/agent.rs`, `src/window.rs` | the two processes |
 | `src/update.rs` | the check for a newer version |
 | `src/mock.rs` | made-up data for `--mock` |

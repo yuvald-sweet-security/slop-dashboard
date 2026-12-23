@@ -43,7 +43,7 @@ features = ["static-openssl"]
 [package.metadata.deb]
 maintainer = "Yuval Deutscher"
 section = "devel"
-extended-description = "Shows merged MRs and changed lines across every GitLab or GitHub project as a city."
+extended-description = "Shows merged MRs or PRs and changed lines across every GitLab or GitHub project as a city."
 depends = "$auto, libayatana-appindicator3-1"
 recommends = "glab | gh, curl"
 assets = [

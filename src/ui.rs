@@ -11,6 +11,8 @@ use crate::stats::{Dashboard, Groups, Row, Summary, full};
 use crate::update;
 
 pub const CSS: &str = include_str!("style.css");
+/// Gives the document the class `idle` while nobody uses the window.
+pub const IDLE_JS: &str = include_str!("idle.js");
 
 #[derive(Clone, PartialEq)]
 struct Tip {
@@ -27,6 +29,8 @@ pub fn Page(
     host: Option<String>,
     /// A newer version that is out.
     update: Option<String>,
+    /// Move and dim the page, so that it doesn't burn in.
+    oled: bool,
     forge: Forge,
     onopen: EventHandler<String>,
 ) -> Element {
@@ -36,6 +40,9 @@ pub fn Page(
         .as_ref()
         .and_then(|p| Guide::new(p, forge, host.as_deref()));
     rsx! {
+        if oled {
+            div { class: "oled" }
+        }
         div { class: "stage",
             div { class: "rain" }
             div { class: "rain far" }
@@ -362,11 +369,22 @@ mod tests {
     use jiff::Zoned;
 
     fn render(dashboard: Dashboard, problem: Option<Problem>) -> String {
+        render_for(Forge::GitLab, dashboard, problem)
+    }
+
+    fn render_for(forge: Forge, dashboard: Dashboard, problem: Option<Problem>) -> String {
         #[component]
-        fn Root(dashboard: Dashboard, problem: Option<Problem>) -> Element {
-            rsx! { Page { dashboard, problem, host: None, update: Some("9.8.7".to_string()), forge: Forge::GitLab, onopen: |_| {} } }
+        fn Root(forge: Forge, dashboard: Dashboard, problem: Option<Problem>) -> Element {
+            rsx! { Page { dashboard, problem, host: None, update: Some("9.8.7".to_string()), oled: false, forge, onopen: |_| {} } }
         }
-        let mut dom = VirtualDom::new_with_props(Root, RootProps { dashboard, problem });
+        let mut dom = VirtualDom::new_with_props(
+            Root,
+            RootProps {
+                forge,
+                dashboard,
+                problem,
+            },
+        );
         dom.rebuild_in_place();
         dioxus_ssr::render(&dom)
     }
@@ -397,6 +415,16 @@ mod tests {
         assert!(!html.contains("NaN") && !html.contains("inf"));
         assert!(!html.contains("class=\"setup\""));
         assert!(html.contains("Get Slop Meter 9.8.7"));
+    }
+
+    #[test]
+    fn github_has_prs() {
+        let now: Zoned = "2026-12-22T20:00[UTC]".parse().unwrap();
+        let store = mock::store(now.timestamp());
+        let d = Dashboard::new(&store.mrs, store.covered_from, &now, None);
+        let html = render_for(Forge::GitHub, d, None);
+        assert!(html.contains("PRs merged"));
+        assert!(!html.contains("MR"));
     }
 
     #[test]

@@ -64,6 +64,8 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>) -> ExitCode {
         return ExitCode::FAILURE;
     }
     let port_file = dir.join("port");
+    // The setting is on while this file exists.
+    let oled_file = dir.join("oled");
     // The lock lasts as long as this file handle, so it has to stay alive until exit.
     let lock = match std::fs::File::create(dir.join("lock")) {
         Ok(lock) => lock,
@@ -134,7 +136,7 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>) -> ExitCode {
         match event {
             Event::NewEvents(StartCause::Init) => {
                 // On Linux this panics when the tray library is missing.
-                tray = match catch_unwind(|| Tray::new(forge)) {
+                tray = match catch_unwind(|| Tray::new(forge, oled_file.exists())) {
                     Ok(Ok(tray)) => Some(tray),
                     Ok(Err(e)) => {
                         eprintln!("no tray icon: {e}");
@@ -185,6 +187,22 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>) -> ExitCode {
                     date = None;
                     show = true;
                 }
+                OLED => {
+                    if let Some(tray) = &tray {
+                        let on = tray.oled.is_checked();
+                        let saved = if on {
+                            std::fs::write(&oled_file, "")
+                        } else {
+                            std::fs::remove_file(&oled_file)
+                        };
+                        if let Err(e) = saved {
+                            eprintln!("couldn't save the OLED setting: {e}");
+                        }
+                        if let Some(child) = &child {
+                            let _ = child.send(window::oled_line(on).into());
+                        }
+                    }
+                }
                 UPDATE => drop(webbrowser::open(update::PAGE)),
                 SYNC => drop(refresh.send(())),
                 LOGIN => {
@@ -208,6 +226,7 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>) -> ExitCode {
                     Ok(tx) => {
                         let _ = tx.send(window::show_line(date).into());
                         let _ = tx.send(json.clone());
+                        let _ = tx.send(window::oled_line(oled_file.exists()).into());
                         if let Some(version) = &newer {
                             let _ = tx.send(window::update_line(version).into());
                         }
@@ -291,6 +310,7 @@ fn spawn_window(forge: Forge, proxy: &EventLoopProxy<Msg>) -> std::io::Result<Se
 const OPEN: &str = "open";
 const UPDATE: &str = "update";
 const SYNC: &str = "sync";
+const OLED: &str = "oled";
 const LOGIN: &str = "login";
 const QUIT: &str = "quit";
 
@@ -299,11 +319,12 @@ struct Tray {
     icon: TrayIcon,
     menu: Menu,
     login: CheckMenuItem,
+    oled: CheckMenuItem,
     update: Option<MenuItem>,
 }
 
 impl Tray {
-    fn new(forge: Forge) -> Result<Self, Box<dyn std::error::Error>> {
+    fn new(forge: Forge, oled: bool) -> Result<Self, Box<dyn std::error::Error>> {
         let login = CheckMenuItem::with_id(
             LOGIN,
             "Start at Login",
@@ -311,11 +332,13 @@ impl Tray {
             platform::starts_at_login(forge),
             None,
         );
+        let oled = CheckMenuItem::with_id(OLED, "Protect OLED Screen", true, oled, None);
         let menu = Menu::with_items(&[
             &MenuItem::with_id(OPEN, "Open Slop Meter", true, None),
             &MenuItem::with_id(SYNC, "Sync Now", true, None),
             &PredefinedMenuItem::separator(),
             &login,
+            &oled,
             &PredefinedMenuItem::separator(),
             &MenuItem::with_id(QUIT, "Quit Slop Meter", true, None),
         ])?;
@@ -341,6 +364,7 @@ impl Tray {
             icon,
             menu,
             login,
+            oled,
             update: None,
         })
     }

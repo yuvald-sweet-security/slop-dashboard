@@ -51,6 +51,12 @@ footer a:hover{color:var(--ink)}
 footer button{padding:8px;opacity:.45;color:var(--mute)}
 footer button:hover,footer button:focus-visible{opacity:1}
 footer svg{display:block;width:18px;fill:none;stroke:currentColor;stroke-width:1.3}
+/* Protection against burn-in: the page moves every two minutes, and a dark layer covers it while idle. */
+#main:has(>.oled){overflow:clip}
+.oled{position:fixed;inset:0;z-index:10;background:#000;opacity:0;pointer-events:none;transition:opacity .4s}
+.idle .oled{opacity:.6;transition-duration:4s}
+.oled~:not(.stage),.oled~.stage>:is(.scene,.signs,.setup){animation:drift 960s step-end infinite}
+@keyframes drift{0%{translate:0 0}12.5%{translate:6px 3px}25%{translate:10px -3px}37.5%{translate:4px -8px}50%{translate:-4px -5px}62.5%{translate:-10px 0}75%{translate:-6px 6px}87.5%{translate:0 9px}}
 .setup{position:absolute;z-index:2;left:50%;top:54%;transform:translate(-50%,-50%);width:min(560px,90%);max-height:92%;overflow:auto;padding:18px 24px 20px;border:1px solid var(--mute);border-radius:10px;background:#0a0d1cf2}
 .setup p{margin-top:10px;color:#c3c6de;overflow-wrap:anywhere}
 .setup code{display:block;margin-top:6px;padding:7px 11px;border-radius:6px;background:var(--rule);font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all;cursor:text}

@@ -36,5 +36,5 @@ fn main() {
 
 #[component]
 fn Root(dashboard: Dashboard, problem: Option<Problem>, host: Option<String>) -> Element {
-    rsx! { Page { dashboard, problem, host, update: None, forge: Forge::GitLab, onopen: |_| {} } }
+    rsx! { Page { dashboard, problem, host, update: None, oled: false, forge: Forge::GitLab, onopen: |_| {} } }
 }
