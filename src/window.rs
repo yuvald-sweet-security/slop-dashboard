@@ -268,7 +268,10 @@ fn App() -> Element {
         let mrs: Vec<_> = mrs.cloned().collect();
         let mut dashboard = Dashboard::of_team(&mrs, store.covered_from, &now.read(), date())
             .with_dormant(&mrs, experiments.ghost_town);
-        if experiments.team_management && scope() == Scope::Company && store.synced_to.is_some() {
+        if (experiments.team_management || experiments.company_hq)
+            && scope() == Scope::Company
+            && store.synced_to.is_some()
+        {
             let _ = revision();
             dashboard.office = Some(crate::teams::Office::load(
                 input.forge.dir(&crate::platform::data_dir()),
@@ -330,6 +333,7 @@ fn App() -> Element {
             developer_profiles: experiments.developer_profiles,
             hall_of_fame: experiments.hall_of_fame,
             district_wars: experiments.district_wars,
+            company_hq: experiments.company_hq,
             honors: everyone
                 .read()
                 .honors

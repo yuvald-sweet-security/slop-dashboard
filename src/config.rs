@@ -29,6 +29,7 @@ pub struct Experiments {
     pub hall_of_fame: bool,
     pub district_wars: bool,
     pub team_management: bool,
+    pub company_hq: bool,
     /// Groups or owners whose merges, by anyone, make up the team's city.
     pub team: Vec<String>,
     /// The same for the company.

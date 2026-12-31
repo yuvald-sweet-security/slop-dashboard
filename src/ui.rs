@@ -83,6 +83,7 @@ pub struct Extras {
     pub developer_profiles: bool,
     pub hall_of_fame: bool,
     pub district_wars: bool,
+    pub company_hq: bool,
     pub ghost_town: bool,
     pub daytime: Daytime,
     /// The ones to choose from. Empty without a choice.
@@ -147,7 +148,8 @@ pub fn Page(
                     div { key: "{i}", class: "burst", style: "left:{x}%;top:{y}%;color:{color};animation-delay:{delay}s" }
                 }
             }
-            Scene { dashboard, period, demolition: extras.demolition_crew, league, onperson: move |name| standings.set(Some(Some(name))), sites: work.as_ref().map(|w| w.sites.clone()).unwrap_or_default(), daylight: extras.daytime == Daytime::Day, crowd: extras.scope != Scope::Mine, forge, onopen }
+            Scene { dashboard, period,show_hq:extras.company_hq,wars,hall,onfloor:move |f|match f{
+                    hq::Floor::Wars=>war_open.set(true),hq::Floor::Hall=>hall_open.set(true),hq::Floor::Team(i)=>editing.set(Some(Some(i)))}, demolition: extras.demolition_crew, league, onperson: move |name| standings.set(Some(Some(name))), sites: work.as_ref().map(|w| w.sites.clone()).unwrap_or_default(), daylight: extras.daytime == Daytime::Day, crowd: extras.scope != Scope::Mine, forge, onopen }
             if weather == Weather::Fog {
                 div { class: "mist" }
                 div { class: "mist far" }
@@ -429,6 +431,10 @@ fn Scene(
     daylight: ReadSignal<bool>,
     crowd: ReadSignal<bool>,
     sites: ReadSignal<Vec<Site>>,
+    show_hq: bool,
+    wars: bool,
+    hall: bool,
+    onfloor: EventHandler<hq::Floor>,
     demolition: bool,
     league: bool,
     onperson: EventHandler<String>,
@@ -549,6 +555,7 @@ fn Scene(
                         text { key: "{b.stat.repo}", class: "name", x: "{b.x:.1}", y: "{y - rise(&b.stat.repo):.1}", {b.stat.name()} }
                     }
                 }
+                if let Some(o)=d.office.as_ref().filter(|_|show_hq){hq::Building{office:o.clone(),wars,hall,onfloor}}else{
                 ellipse { cx: "{left + width / 2.0}", cy: "{bottom}", rx: "210", ry: "24", class: "ground", fill: "#0d1122" }
                 rect { x: "{left + width / 2.0 - 3.0}", y: "{top - 92.0}", width: "6", height: "36", rx: "2", class: "top3", fill: "#39427a" }
                 rect { x: "{left + 74.0}", y: "{top - 58.0}", width: "{width - 148.0}", height: "70", rx: "6", class: "top2", fill: "#1c2347" }
@@ -576,7 +583,9 @@ fn Scene(
                     }
                 }
             }
-            div { class: "beacon", style: "left:{(left + width / 2.0) / W * 100.0:.2}%;top:{(top - 94.0) / H * 100.0:.2}%" }
+            }
+            if !show_hq || d.office.is_none(){div { class: "beacon", style: "left:{(left + width / 2.0) / W * 100.0:.2}%;top:{(top - 94.0) / H * 100.0:.2}%" }
+            }
             if let Some(Tip { x, y, text }) = tip() {
                 p { class: "tip", style: "left:{x / W * 100.0:.2}%;top:{y / H * 100.0:.2}%", "{text}" }
             }
@@ -868,6 +877,7 @@ mod tests {
             developer_profiles: false,
             hall_of_fame: false,
             district_wars: false,
+            company_hq: false,
             honors: Vec::new(),
             ghost_town: false,
             daytime: Daytime::Day,

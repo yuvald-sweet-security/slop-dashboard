@@ -240,6 +240,8 @@ td:first-child,th:first-child{text-align:left;padding-left:0}
 .plaza figcaption{overflow-wrap:anywhere;color:#ffda86}
 .plaza p{font-size:13px;color:#cec2b1}
 
+.hq-floor{cursor:pointer}
+.hq-floor:hover,.hq-floor:focus{filter:brightness(1.25)}
 .teams{display:flex;flex-direction:column;gap:12px;width:min(980px,95vw);max-height:92vh}
 .teams p,.person span{color:#b2bbd6;font-size:13px}
 .team-tools,.team-names{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -252,3 +254,9 @@ td:first-child,th:first-child{text-align:left;padding-left:0}
 .person{display:grid;grid-template-columns:1fr 1.4fr 1.2fr 1fr;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px solid #253153;overflow-wrap:anywhere;font-size:14px}
 .person b{color:#7ae6cc;font-weight:500}
 .teams [role=alert]{color:#ffb18e}
+@media(prefers-reduced-motion:no-preference){
+.lift{animation:ride 9s ease-in-out infinite alternate}
+.hq-light{animation:signal-hq 1.5s infinite alternate}
+}
+@keyframes ride{0%,12%{transform:translateY(0)}88%,100%{transform:translateY(var(--travel))}}
+@keyframes signal-hq{to{opacity:.35}}
