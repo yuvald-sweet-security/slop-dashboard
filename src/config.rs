@@ -28,6 +28,7 @@ pub struct Experiments {
     pub district_wars: bool,
     pub team_management: bool,
     pub company_hq: bool,
+    pub ad_plane: bool,
     // Older files may have these here. `Config::crowd` takes them.
     #[serde(skip_serializing)]
     pub team: Vec<String>,
@@ -196,6 +197,7 @@ mod tests {
                 (e.ghost_town, "ghost_town"),
                 (e.developer_profiles, "developer_profiles"),
                 (e.district_wars, "district_wars"),
+                (e.ad_plane, "ad_plane"),
             ]
             .into_iter()
             .filter_map(|(on, name)| on.then_some(name))

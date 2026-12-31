@@ -8,6 +8,7 @@ use jiff::Timestamp;
 
 use crate::activity::{self, Activity};
 use crate::config::Crowd;
+use crate::names::Names;
 use crate::sites::{Site, State};
 use crate::stats::Mr;
 use crate::store::Store;
@@ -153,6 +154,25 @@ pub fn sites() -> Vec<Site> {
         state,
         net_deleted,
     })
+    .collect()
+}
+
+/// Stands in for `names::fetch`.
+pub fn names() -> Names {
+    [
+        "Ada Mortar",
+        "Bob Girder",
+        "Cleo Crane",
+        "Dan Drywall",
+        "Eve Escalator",
+        "Finn Rebar",
+        "Gus Gravel",
+        "Hana Skylight",
+        "Ivo Plumb",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, name)| (format!("builder{i}"), Some(name.into())))
     .collect()
 }
 

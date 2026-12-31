@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod ads;
 pub mod agent;
 pub mod changelog;
 pub mod cinema;
@@ -12,6 +13,7 @@ pub mod honors;
 pub mod league;
 pub mod location;
 pub mod mock;
+pub mod names;
 pub mod platform;
 pub mod ruins;
 pub mod setup;

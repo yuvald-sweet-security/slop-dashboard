@@ -1,5 +1,6 @@
 //! The window process. It reads the history from stdin, one JSON document per line.
 
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::process::ExitCode;
 use std::sync::{Arc, OnceLock};
@@ -12,10 +13,12 @@ use jiff::{Timestamp, Zoned, civil::Date};
 use tokio::sync::watch;
 
 use crate::activity::{self, Activity};
+use crate::ads::Ads;
 use crate::changelog::{self, Release};
 use crate::config::{Crowd, Experiments, within};
 use crate::forge::Forge;
 use crate::goals::{Goals, Progress};
+use crate::names::{self, Names};
 use crate::stats::Dashboard;
 use crate::store::Store;
 use crate::ui::{CSS, Extras, IDLE_JS, Page, Scope, Work};
@@ -259,6 +262,38 @@ fn use_activity(forge: Forge, wanted: Memo<Option<(String, Vec<String>)>>) -> Si
     activity
 }
 
+/// The full names of the people in `wanted`, which has the host and their logins.
+fn use_names(forge: Forge, wanted: Memo<Option<(String, BTreeSet<String>)>>) -> Signal<Names> {
+    let mut names = use_signal(Names::default);
+    use_resource(move || async move {
+        let Some((host, logins)) = wanted() else {
+            return;
+        };
+        loop {
+            let unknown: Vec<_> = {
+                let names = names.peek();
+                let unknown = logins.iter().filter(|l| !names.contains_key(*l));
+                unknown.cloned().collect()
+            };
+            if unknown.is_empty() {
+                return;
+            }
+            for batch in unknown.chunks(names::BATCH) {
+                let (server, asked) = (host.clone(), batch.to_vec());
+                let fetch = move || names::fetch(forge, &server, &asked);
+                match tokio::task::spawn_blocking(fetch).await {
+                    Ok(Ok(found)) => names.write().extend(found),
+                    Ok(Err(e)) => eprintln!("couldn't look up names: {e:?}"),
+                    Err(e) => eprintln!("couldn't look up names: {e}"),
+                }
+                tokio::time::sleep(ACTIVITY_PAUSE).await;
+            }
+            tokio::time::sleep(ACTIVITY_INTERVAL).await;
+        }
+    });
+    names
+}
+
 /// Gives the agent the progress to save.
 fn save(progress: &Progress) {
     if let Ok(json) = serde_json::to_string(progress) {
@@ -341,6 +376,32 @@ fn App() -> Element {
         } else {
             activity()
         }
+    });
+
+    let names = use_names(
+        input.forge,
+        use_memo(move || {
+            let store = everyone.read();
+            let host = store.host.clone().filter(|_| experiments.read().ad_plane)?;
+            let logins = store.mrs.iter().filter_map(|m| m.author.clone());
+            Some((host, logins.collect()))
+        }),
+    );
+    let ads = use_memo(move || {
+        if !experiments.read().ad_plane {
+            return None;
+        }
+        let (store, crowd) = (everyone.read(), crowd.read());
+        let mrs = store.mrs.iter().filter(|m| match scope() {
+            Scope::Mine => true,
+            scope => within(&m.repo, scope.groups(&crowd)),
+        });
+        let now = now.read().timestamp().as_second();
+        Some(if store.host.is_none() {
+            Ads::new(mrs, &mock::names(), now)
+        } else {
+            Ads::new(mrs, &names.read(), now)
+        })
     });
 
     let mut revision = use_signal(|| 0u64);
@@ -426,6 +487,7 @@ fn App() -> Element {
                 .cloned()
                 .collect(),
             ghost_town: experiments.ghost_town,
+            ads: ads(),
             daytime: Daytime::at(now.read().hour()),
             scopes: vec![Scope::Mine, Scope::Team, Scope::Company],
             loading: {
