@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 - 2026-12-31
 
 - **What's new:** after an update, the window shows once what changed.
 - **Drafts:** they are a new floor going up on the roof, instead of scaffolds.
