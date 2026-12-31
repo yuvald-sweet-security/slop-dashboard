@@ -254,18 +254,19 @@ pub fn parse<T: for<'a> Deserialize<'a>>(body: &[u8]) -> Result<Option<T>, Strin
     }
 }
 
-/// Added and deleted lines that count as slop. A promotion between `env/*` or `build/*` branches has none,
+/// Added and deleted lines that count as slop. A promotion from the default branch or `env/stg` has none,
 /// and neither does an MR or PR with a merge commit inside, because that brings in work from elsewhere.
-pub fn count(source: &str, target: &str, has_merge: bool, files: &[FileStat]) -> (u64, u64) {
-    let promotion = is_env_branch(source) && is_env_branch(target);
+pub fn count(
+    source: &str,
+    default_branch: &str,
+    has_merge: bool,
+    files: &[FileStat],
+) -> (u64, u64) {
+    let promotion = !source.is_empty() && (source == default_branch || source == "env/stg");
     files
         .iter()
         .filter(|f| !promotion && !has_merge && counts(&f.path))
         .fold((0, 0), |(a, d), f| (a + f.additions, d + f.deletions))
-}
-
-fn is_env_branch(branch: &str) -> bool {
-    branch.starts_with("env/") || branch.starts_with("build/")
 }
 
 /// Bump `store::RULES` when this changes, so stored line counts are fetched again.
@@ -315,8 +316,12 @@ mod tests {
 
     #[test]
     fn lockfiles_promotions_and_merges_have_no_lines() {
-        assert_eq!(count("feat/x", "env/stg", false, &files()), (10, 4));
-        assert_eq!(count("env/dev", "env/stg", false, &files()), (0, 0));
+        assert_eq!(count("feat/x", "main", false, &files()), (10, 4));
+        assert_eq!(count("build/x", "main", false, &files()), (10, 4));
+        assert_eq!(count("env/dev/x", "main", false, &files()), (10, 4));
+        assert_eq!(count("main", "main", false, &files()), (0, 0));
+        assert_eq!(count("env/stg", "main", false, &files()), (0, 0));
+        assert_eq!(count("", "", false, &files()), (10, 4));
         assert_eq!(count("bump", "main", true, &files()), (0, 0));
     }
 

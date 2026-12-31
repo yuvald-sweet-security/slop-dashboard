@@ -11,7 +11,7 @@ const MINE: &str = "query($after: Time, $before: Time, $cursor: String) { curren
 const GROUP: &str = "query($group: ID!, $after: Time, $before: Time, $cursor: String) { group(fullPath: $group) { \
     mergeRequests(state: merged, includeSubgroups: true, mergedAfter: $after, mergedBefore: $before, first: 50, after: $cursor, sort: MERGED_AT_DESC) ";
 const FIELDS: &str = "{ pageInfo { hasNextPage endCursor } \
-    nodes { iid mergedAt sourceBranch targetBranch project { id fullPath } diffStats { path additions deletions } \
+    nodes { iid mergedAt sourceBranch project { id fullPath repository { rootRef } } diffStats { path additions deletions } \
     commits(first: 100) { nodes { sha } } commitsWithoutMergeCommits(first: 100) { nodes { sha } }";
 const END: &str = " } } } }";
 
@@ -75,7 +75,6 @@ struct Node {
     iid: String,
     merged_at: Option<Timestamp>,
     source_branch: String,
-    target_branch: String,
     project: Project,
     diff_stats: Option<Vec<FileStat>>,
     /// The latest ones.
@@ -100,6 +99,12 @@ struct Author {
 struct Project {
     id: String,
     full_path: String,
+    repository: Option<Repository>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Repository {
+    root_ref: Option<String>,
 }
 
 fn parse_page(body: &[u8], group: Option<&str>) -> Result<Page, Problem> {
@@ -121,9 +126,10 @@ fn parse_page(body: &[u8], group: Option<&str>) -> Result<Page, Problem> {
 
 fn to_mr(node: Node) -> Option<Mr> {
     let files = node.diff_stats.unwrap_or_default();
+    let default_branch = node.project.repository.and_then(|r| r.root_ref);
     let (added, deleted) = count(
         &node.source_branch,
-        &node.target_branch,
+        default_branch.as_deref().unwrap_or_default(),
         node.commits != node.commits_without_merge_commits,
         &files,
     );
@@ -147,7 +153,7 @@ mod tests {
         let lines = |with: &str, without: &str| {
             let body = format!(
                 r#"{{"data":{{"currentUser":{{"mergeRequests":{{"pageInfo":{{"hasNextPage":false}},"nodes":[
-                {{"iid":"7","mergedAt":"2026-12-22T07:50:22Z","sourceBranch":"bump","targetBranch":"main",
+                {{"iid":"7","mergedAt":"2026-12-22T07:50:22Z","sourceBranch":"bump",
                 "project":{{"id":"3","fullPath":"town/hall"}},"diffStats":[{{"path":"a.rs","additions":10,"deletions":4}}],
                 "commits":{{"nodes":[{with}]}},"commitsWithoutMergeCommits":{{"nodes":[{without}]}}}}]}}}}}}}}"#
             );
@@ -161,8 +167,8 @@ mod tests {
     #[test]
     fn reads_a_page() {
         let body = br#"{"data":{"currentUser":{"mergeRequests":{"pageInfo":{"hasNextPage":true,"endCursor":"abc"},"nodes":[
-            {"iid":"7","mergedAt":"2026-12-22T07:50:22Z","sourceBranch":"feat/x","targetBranch":"main","author":{"username":"sam"},
-            "project":{"id":"gid://gitlab/Project/3","fullPath":"town/hall"},"diffStats":[{"path":"src/a.rs","additions":10,"deletions":4},{"path":"Cargo.lock","additions":900,"deletions":800}]}]}}}}"#;
+            {"iid":"7","mergedAt":"2026-12-22T07:50:22Z","sourceBranch":"feat/x","author":{"username":"sam"},
+            "project":{"id":"gid://gitlab/Project/3","fullPath":"town/hall","repository":{"rootRef":"main"}},"diffStats":[{"path":"src/a.rs","additions":10,"deletions":4},{"path":"Cargo.lock","additions":900,"deletions":800}]}]}}}}"#;
         let page = parse_page(body, None).unwrap();
         assert_eq!(page.next.as_deref(), Some("abc"));
         assert_eq!(page.mrs[0].name(), "hall#7");

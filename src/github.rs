@@ -10,7 +10,7 @@ pub const HOST: &str = "github.com";
 const QUERY: &str = "query($search: String!, $cursor: String) { \
     search(query: $search, type: ISSUE, first: 25, after: $cursor) { \
     pageInfo { hasNextPage endCursor } \
-    nodes { ... on PullRequest { number mergedAt headRefName baseRefName additions deletions repository { id nameWithOwner } \
+    nodes { ... on PullRequest { number mergedAt headRefName additions deletions repository { id nameWithOwner defaultBranchRef { name } } \
     files(first: 100) { nodes { path additions deletions } } \
     commits(last: 100) { nodes { commit { parents { totalCount } } } }";
 const END: &str = " } } } }";
@@ -72,7 +72,6 @@ struct Node {
     number: u64,
     merged_at: Timestamp,
     head_ref_name: String,
-    base_ref_name: String,
     additions: u64,
     deletions: u64,
     repository: Repository,
@@ -107,6 +106,11 @@ struct Author {
 struct Repository {
     id: String,
     name_with_owner: String,
+    default_branch_ref: Option<Branch>,
+}
+#[derive(Deserialize)]
+struct Branch {
+    name: String,
 }
 #[derive(Deserialize)]
 struct Files {
@@ -139,7 +143,9 @@ fn to_mr(node: Node) -> Mr {
     let files = with_unlisted(files, node.additions, node.deletions);
     let commits = node.commits.map(|c| c.nodes).unwrap_or_default();
     let has_merge = commits.iter().any(|c| c.commit.parents.total_count > 1);
-    let (added, deleted) = count(&node.head_ref_name, &node.base_ref_name, has_merge, &files);
+    let default_branch = node.repository.default_branch_ref.map(|b| b.name);
+    let default_branch = default_branch.as_deref().unwrap_or_default();
+    let (added, deleted) = count(&node.head_ref_name, default_branch, has_merge, &files);
     Mr {
         repo_id: node.repository.id,
         repo: node.repository.name_with_owner,
@@ -160,7 +166,7 @@ mod tests {
         let lines = |parents: u64| {
             let body = format!(
                 r#"{{"data":{{"search":{{"pageInfo":{{"hasNextPage":false}},"nodes":[
-                {{"number":7,"mergedAt":"2026-12-22T07:50:22Z","headRefName":"bump","baseRefName":"main","additions":10,"deletions":4,
+                {{"number":7,"mergedAt":"2026-12-22T07:50:22Z","headRefName":"bump","additions":10,"deletions":4,
                 "repository":{{"id":"R_3","nameWithOwner":"town/hall"}},
                 "commits":{{"nodes":[{{"commit":{{"parents":{{"totalCount":1}}}}}},{{"commit":{{"parents":{{"totalCount":{parents}}}}}}}]}}}}]}}}}}}"#
             );
@@ -173,8 +179,8 @@ mod tests {
     #[test]
     fn reads_a_page_and_counts_unlisted_files() {
         let body = br#"{"data":{"search":{"pageInfo":{"hasNextPage":false,"endCursor":"abc"},"nodes":[
-            {"number":7,"mergedAt":"2026-12-22T07:50:22Z","headRefName":"feat/x","baseRefName":"main","additions":915,"deletions":804,
-            "repository":{"id":"R_3","nameWithOwner":"town/hall"},"files":{"nodes":[{"path":"src/a.rs","additions":10,"deletions":4},{"path":"Cargo.lock","additions":900,"deletions":800}]}}]}}}"#;
+            {"number":7,"mergedAt":"2026-12-22T07:50:22Z","headRefName":"feat/x","additions":915,"deletions":804,
+            "repository":{"id":"R_3","nameWithOwner":"town/hall","defaultBranchRef":{"name":"main"}},"files":{"nodes":[{"path":"src/a.rs","additions":10,"deletions":4},{"path":"Cargo.lock","additions":900,"deletions":800}]}}]}}}"#;
         let page = parse_page(body).unwrap();
         assert_eq!(page.next, None);
         assert_eq!(page.mrs[0].name(), "hall#7");

@@ -6,9 +6,9 @@ use crate::forge::{Forge, Problem, count, parse, run};
 use crate::github::with_unlisted;
 
 const GITLAB: &str = "query { currentUser { authoredMergeRequests(state: opened, first: 30, sort: UPDATED_DESC) { \
-    nodes { iid draft sourceBranch targetBranch project { fullPath } diffStats { path additions deletions } headPipeline { status } } } } }";
+    nodes { iid draft sourceBranch project { fullPath repository { rootRef } } diffStats { path additions deletions } headPipeline { status } } } } }";
 const GITHUB: &str = "query { viewer { pullRequests(states: OPEN, first: 30, orderBy: { field: UPDATED_AT, direction: DESC }) { \
-    nodes { number isDraft headRefName baseRefName additions deletions repository { nameWithOwner } \
+    nodes { number isDraft headRefName additions deletions repository { nameWithOwner defaultBranchRef { name } } \
     files(first: 100) { nodes { path additions deletions } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }";
 
 /// One open MR or PR.
@@ -133,10 +133,10 @@ fn site(node: &Value, forge: Forge, previous: &[Site]) -> Option<Site> {
 
 fn net_deleted(node: &Value, forge: Forge) -> u64 {
     let files = |list: &Value| serde_json::from_value(list.clone()).unwrap_or_default();
-    let (source, target, files) = match forge {
+    let (source, default_branch, files) = match forge {
         Forge::GitLab => (
             &node["sourceBranch"],
-            &node["targetBranch"],
+            &node["project"]["repository"]["rootRef"],
             files(&node["diffStats"]),
         ),
         Forge::GitHub => {
@@ -144,13 +144,13 @@ fn net_deleted(node: &Value, forge: Forge) -> u64 {
             let listed = files(&node["files"]["nodes"]);
             (
                 &node["headRefName"],
-                &node["baseRefName"],
+                &node["repository"]["defaultBranchRef"]["name"],
                 with_unlisted(listed, total("additions"), total("deletions")),
             )
         }
     };
     let name = |branch: &Value| branch.as_str().unwrap_or_default().to_string();
-    let (added, deleted) = count(&name(source), &name(target), false, &files);
+    let (added, deleted) = count(&name(source), &name(default_branch), false, &files);
     deleted.saturating_sub(added)
 }
 
