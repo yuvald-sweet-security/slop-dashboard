@@ -13,6 +13,9 @@ pub const EXCLUDED: &str = ":excluded";
 pub struct Roster {
     pub names: BTreeMap<String, String>,
     pub members: BTreeMap<String, String>,
+    /// Groups that already became a team, so that a removed one doesn't come back.
+    #[serde(default)]
+    pub seen: BTreeSet<String>,
 }
 
 impl Roster {
@@ -112,9 +115,13 @@ impl Office {
             .err()
             .map(|e| format!("Cannot read local teams: {e}"));
         let mut roster = read.unwrap_or_default();
-        if original.is_none() {
+        // Groups that are new since the last save get a team too.
+        if error.is_none() {
             for group in groups {
                 let id = group.to_lowercase();
+                if !roster.seen.insert(id.clone()) || roster.names.contains_key(&id) {
+                    continue;
+                }
                 let leaf = group.rsplit('/').next().unwrap_or(group);
                 let mut chars = leaf.chars();
                 let mut name = chars
@@ -124,7 +131,7 @@ impl Office {
                 while roster.names.values().any(|n| n.eq_ignore_ascii_case(&name)) {
                     name.push_str(" 2")
                 }
-                roster.names.entry(id).or_insert(name);
+                roster.names.insert(id, name);
             }
         }
         let mut counts: BTreeMap<String, BTreeMap<String, usize>> = roster
@@ -208,6 +215,36 @@ impl Office {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_groups_join_saved_teams_and_removed_ones_stay_away() {
+        let dir = std::env::temp_dir().join(format!("slop-new-groups-{}", std::process::id()));
+        let load = |groups: &[&str]| {
+            let groups: Vec<String> = groups.iter().map(|g| g.to_string()).collect();
+            Office::load(dir.clone(), Some("one"), &groups, &[])
+        };
+        let office = load(&["Mill", "port"]);
+        let mut roster = office.roster.clone();
+        roster.names.remove("port");
+        roster.names.insert("mill".into(), "Town".into());
+        office.save(roster).unwrap();
+
+        let names = load(&["Mill", "port", "town"]).roster.names;
+        let expected = [("mill", "Town"), ("town", "Town 2")];
+        assert_eq!(names, expected.map(|(a, b)| (a.into(), b.into())).into());
+
+        // Files from before groups were remembered.
+        let old = r#"{"names":{"mill":"Saw"},"members":{"ada":"mill"}}"#;
+        fs::write(&office.path, old).unwrap();
+        let roster = load(&["mill", "port"]).roster;
+        assert_eq!(
+            (&*roster.names["mill"], &*roster.names["port"]),
+            ("Saw", "Port")
+        );
+        assert_eq!(roster.members["ada"], "mill");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn manual_assignments_survive_renaming_and_new_evidence() {
         let dir = std::env::temp_dir().join(format!(
@@ -244,7 +281,10 @@ mod tests {
         );
         r.names.insert("org/api".into(), " platform ".into());
         assert!(reloaded.save(r).is_err());
-        let mut custom = Roster::default();
+        let mut custom = Roster {
+            seen: reloaded.roster.seen.clone(),
+            ..Default::default()
+        };
         custom.add();
         reloaded.save(custom.clone()).unwrap();
         let loaded = load(&history);

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Team and Company:** see the city of everyone's merges in your team or company. Click Team or Company at the top and choose your groups; the app lists the ones you are in. It fetches others' merges only after that.
+- **Teams:** groups that you add to the company later now show up in a saved Teams list too. If you had removed a team there, it comes back once, and stays away after you remove it again.
 - **Config file:** `team` and `company` are no longer experiments and now go at the top of `config.toml`. Old config files keep working.
 - **Demolition crew:** wrecking balls on open work that deletes a lot are now there for everyone. The `demolition_crew` setting is gone, and old config files keep working.
 
