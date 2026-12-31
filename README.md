@@ -78,7 +78,7 @@ forge = "github"
 
 The Mac app takes the same arguments, for example `open -n "Slop Meter.app" --args --github`.
 
-The app looks for a newer release on GitHub twice a day. When there is one, the menu and the window link to it; nothing is installed by itself. Check for Updates in the menu looks right away.
+The app looks for a newer release on GitHub twice a day. When there is one, the menu and the window link to it; nothing is installed by itself. Check for Updates in the menu looks right away. After an update, the window shows once what is new. [CHANGELOG.md](CHANGELOG.md) has every release.
 
 Closing the window leaves the app in the menu bar. Its menu has Open, Sync Now, Check for Updates, Start at Login, Protect OLED Screen, Use My Location for Weather and Quit.
 
@@ -170,6 +170,7 @@ To compare with and without, `slop-meter --mock` uses the same settings on made-
 | `src/city.rs`, `src/ui.rs`, `src/ui/`, `src/style.css`, `src/idle.js` | the page |
 | `src/agent.rs`, `src/window.rs` | the two processes |
 | `src/update.rs` | the check for a newer version |
+| `src/changelog.rs` | what is new after an update |
 | `src/mock.rs` | made-up data for `--mock` |
 | `src/platform.rs` | everything specific to one operating system |
 
@@ -179,6 +180,7 @@ To compare with and without, `slop-meter --mock` uses the same settings on made-
 - `cargo make bundle-mac`, `bundle-linux` and `bundle-windows` write packages to `dist`. Linux can build all three; it needs `clang`, `llvm` and `apple-codesign` for the Mac app, `cargo-xwin` for Windows and `cargo-deb` for the `.deb`.
 - `cargo run -- --mock` runs the app on made-up data, without a network. Something merges every 10 seconds.
 - `cargo run --example render -- page.html` writes the page as static HTML with the same made-up data. Add a `history.json` to use real data, and a date for another day.
+- Add what users will notice to Unreleased in `CHANGELOG.md`. To release, put the new version and the date there instead, like `## 1.2.3 - 2026-12-31`. The window and the GitHub release show that section, and the tests fail without it.
 - `SLOP_METER_DATA_DIR` moves the data folder.
 
 ## License

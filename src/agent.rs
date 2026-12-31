@@ -22,7 +22,7 @@ use crate::stats::{Dashboard, compact, full};
 use crate::store::Store;
 use crate::sync::Plan;
 use crate::weather::{self, Place, Point, Report, Weather};
-use crate::{location, mock, platform, sync, update, window};
+use crate::{changelog, location, mock, platform, sync, update, window};
 
 pub const BACKGROUND_FLAG: &str = "--background";
 /// How often to look whether the computer moved.
@@ -88,6 +88,7 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
     // The weather follows the computer's location while this file exists. It has the last known one.
     let location_file = dir.join("location");
     let progress_file = dir.join("progress.json");
+    let version_file = dir.join("version");
     // The lock lasts as long as this file handle, so it has to stay alive until exit.
     let lock = match std::fs::File::create(dir.join("lock")) {
         Ok(lock) => lock,
@@ -111,6 +112,10 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
         }
         return ExitCode::SUCCESS;
     }
+
+    // The version before an update, until the window has shown what is new.
+    let mut updated_from =
+        changelog::updated_from(&version_file, dir.join("history.json").exists());
 
     #[allow(unused_mut)]
     let mut event_loop = EventLoopBuilder::<Msg>::with_user_event().build();
@@ -427,6 +432,9 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
                         let _ = tx.send(window::weather_line(weather).into());
                         if let Some(version) = &newer {
                             let _ = tx.send(window::update_line(version).into());
+                        }
+                        if let Some(seen) = updated_from.take() {
+                            let _ = tx.send(window::news_line(&seen).into());
                         }
                         child = Some(tx);
                     }

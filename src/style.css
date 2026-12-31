@@ -192,6 +192,14 @@ td:first-child,th:first-child{text-align:left;padding-left:0}
 .when .b{width:21%;padding-left:28px}
 .when .b i{display:block;height:9px;border-radius:0 3px 3px 0;background:var(--mute)}
 .next{margin-top:30px}
+.news{width:min(640px,92vw)}
+.news h2{font-size:20px}
+.news h3{margin:18px 0 6px;font:500 17px var(--num)}
+.news small{margin-left:6px;color:var(--mute);font:13px var(--body)}
+.news ul{margin:0;padding-left:18px}
+.news li{margin:6px 0;color:#c3c6de}
+.news b{color:var(--ink);font-weight:600}
+.news code{padding:1px 5px;border-radius:4px;background:var(--rule);font-size:13px}
 .site{cursor:pointer}
 .sites{margin-right:auto;min-width:0;display:flex;align-items:center;gap:8px;overflow-x:auto;color:var(--mute);font-size:12px;text-align:left}
 .sites button{flex:none;display:flex;align-items:center;gap:6px;opacity:1;border-radius:8px;background:#161d39;color:var(--ink);white-space:nowrap}

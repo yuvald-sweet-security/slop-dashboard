@@ -6,6 +6,8 @@ use std::time::Duration;
 use crate::forge::run;
 
 pub const PAGE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest");
+/// The version of this app.
+pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const INTERVAL: Duration = Duration::from_secs(12 * 60 * 60);
 const RETRY: Duration = Duration::from_secs(30 * 60);
 
@@ -22,7 +24,7 @@ pub enum Report {
 /// Looks now, twice a day, and on each message, until `asks` disconnects.
 /// `latest` gets the version of the latest release.
 pub fn watch(asks: Receiver<()>, latest: impl Fn() -> Option<String>, report: impl Fn(Report)) {
-    let current = parse(env!("CARGO_PKG_VERSION"));
+    let current = parse(CURRENT);
     let mut known = None;
     let mut asked = false;
     loop {
@@ -66,7 +68,7 @@ fn version(headers: &str) -> Option<String> {
     parse(tag).map(|_| tag.to_string())
 }
 
-fn parse(version: &str) -> Option<[u64; 3]> {
+pub fn parse(version: &str) -> Option<[u64; 3]> {
     let parts: Option<Vec<u64>> = version.split('.').map(|p| p.parse().ok()).collect();
     parts?.try_into().ok()
 }

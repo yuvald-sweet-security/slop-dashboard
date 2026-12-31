@@ -6,6 +6,7 @@ mod ghosts;
 mod hall;
 mod hq;
 mod league;
+mod news;
 mod profiles;
 mod sites;
 mod wars;
@@ -15,6 +16,7 @@ use std::time::Duration;
 
 use dioxus::prelude::*;
 
+use crate::changelog::Release;
 use crate::city::{COLORS, Car, City, H, Look, Tower, W};
 use crate::forge::{Forge, Problem};
 use crate::goals::{Goal, Goals, Skin};
@@ -108,6 +110,10 @@ pub fn Page(
     weather: Weather,
     forge: Forge,
     #[props(default)] extras: Extras,
+    /// What the last update brought, until `onnews`.
+    #[props(default)]
+    news: Vec<Release>,
+    #[props(default)] onnews: EventHandler<()>,
     onopen: EventHandler<String>,
     #[props(default)] onteams: EventHandler<()>,
     #[props(default)] onscope: EventHandler<Scope>,
@@ -252,6 +258,9 @@ pub fn Page(
         }
         if goals_open() {
             GoalList { goals: extras.goals, skin: extras.skin, onskin, onclose: move |_| goals_open.set(false) }
+        }
+        if !news.is_empty() {
+            news::News { releases: news, onclose: onnews }
         }
     }
 }

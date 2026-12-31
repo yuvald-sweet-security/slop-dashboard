@@ -11,6 +11,7 @@ use dioxus::prelude::*;
 use jiff::{Zoned, civil::Date};
 use tokio::sync::watch;
 
+use crate::changelog::{self, Release};
 use crate::config::{Experiments, within};
 use crate::forge::Forge;
 use crate::goals::{Goals, Progress};
@@ -28,6 +29,7 @@ const WEATHER: &str = "weather ";
 const EXPERIMENTS: &str = "experiments ";
 const EVERYONE: &str = "everyone ";
 const PROGRESS: &str = "progress ";
+const NEWS: &str = "news ";
 /// How often to look at the open MRs or PRs.
 const WORK_INTERVAL: Duration = Duration::from_secs(2 * 60);
 /// How long the fireworks take.
@@ -70,6 +72,11 @@ pub fn progress_line(json: &str) -> String {
     format!("{PROGRESS}{json}")
 }
 
+/// The line that says what is new since the version `seen`, which is empty if it isn't known.
+pub fn news_line(seen: &str) -> String {
+    format!("{NEWS}{seen}")
+}
+
 /// The JSON from a `progress_line`.
 pub fn read_progress(line: &str) -> Option<&str> {
     line.strip_prefix(PROGRESS)
@@ -85,6 +92,7 @@ struct Input {
     weather: watch::Receiver<Weather>,
     experiments: watch::Receiver<Experiments>,
     progress: watch::Receiver<Option<Progress>>,
+    news: watch::Receiver<Vec<Release>>,
 }
 static INPUT: OnceLock<Input> = OnceLock::new();
 
@@ -97,6 +105,7 @@ pub fn run(forge: Forge) -> ExitCode {
     let (weather_tx, weather) = watch::channel(Weather::default());
     let (experiments_tx, experiments) = watch::channel(Experiments::default());
     let (progress_tx, progress) = watch::channel(None);
+    let (news_tx, news) = watch::channel(Vec::new());
     let _ = INPUT.set(Input {
         forge,
         store,
@@ -107,6 +116,7 @@ pub fn run(forge: Forge) -> ExitCode {
         weather,
         experiments,
         progress,
+        news,
     });
     std::thread::spawn(move || {
         for line in std::io::stdin().lines().map_while(Result::ok) {
@@ -118,6 +128,8 @@ pub fn run(forge: Forge) -> ExitCode {
                 let _ = oled_tx.send(on == "true");
             } else if let Some(name) = line.strip_prefix(WEATHER) {
                 let _ = weather_tx.send(Weather::from_name(name).unwrap_or_default());
+            } else if let Some(seen) = line.strip_prefix(NEWS) {
+                let _ = news_tx.send(changelog::since(seen));
             } else if let Some(json) = line.strip_prefix(EXPERIMENTS) {
                 let _ = experiments_tx.send(serde_json::from_str(json).unwrap_or_default());
             } else if let Some(json) = line.strip_prefix(EVERYONE) {
@@ -216,6 +228,7 @@ fn App() -> Element {
     let oled = use_latest(&input.oled);
     let weather = use_latest(&input.weather);
     let experiments = use_latest(&input.experiments);
+    let mut news = use_latest(&input.news);
     let mut progress = use_latest(&input.progress);
     let mut date = use_signal(|| *input.show.borrow());
     let mut now = use_signal(Zoned::now);
@@ -351,7 +364,8 @@ fn App() -> Element {
         }
     });
     rsx! {
-        Page { dashboard: dashboard(), problem: problem(), host: host(), update: update(), oled: oled(), weather: weather(), forge: input.forge, extras: extras(),
+        Page { dashboard: dashboard(), problem: problem(), host: host(), update: update(), oled: oled(), weather: weather(), forge: input.forge, extras: extras(), news: news(),
+            onnews: move |_| news.set(Vec::new()),
             onteams:move |_|revision+=1,
             onscope: move |chosen| scope.set(chosen),
             onskin: move |skin| {

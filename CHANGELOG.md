@@ -1,0 +1,67 @@
+# Changelog
+
+## Unreleased
+
+- **What's new:** after an update, the window shows once what changed.
+
+## 0.6.0 - 2026-12-31
+
+- **For everyone:** goals, open work on the roofs, the cinema, day and night, and clicking a week or month to see its city are no longer experiments. Their settings are gone, and old config files keep working.
+- **Company HQ:** turns the Company tower into a floor for each team. Click a floor to see who is on it. Turn it on with `company_hq`.
+- **Teams:** rename groups, create teams and choose who is in them, for the Company league and District Wars. Turn it on with `team_management`.
+- **Fixed:** work from `build/*` branches counts its lines again. The app fetches your history once more for this.
+- **Fixed:** people and markers no longer show through the buildings in front of them.
+
+## 0.5.0 - 2026-12-31
+
+- **Open work:** a repository with open work has a building even before anything is merged, and drafts look like real scaffolds.
+- **Wrecking balls:** they now swing for open work that deletes a lot, and leave once it is merged or closed.
+- **Anti Slopper:** a new league award for whoever changed the fewest lines.
+- **Removed:** the AI factories.
+- **Fixed:** cracks in neon buildings are visible.
+
+## 0.4.0 - 2026-12-30
+
+- **Demolition crew:** wrecking balls for work that deletes a lot. Turn it on with `demolition_crew`.
+- **Ghost town:** repositories without merges slowly fall apart. Turn it on with `ghost_town`.
+- **Developer profiles:** compare the cities of your teammates. Turn it on with `developer_profiles`.
+- **District Wars:** groups fight over the map with their weekly merges. Turn it on with `district_wars`.
+- **Hall of Fame:** monthly statues for the winners of each award. Turn it on with `hall_of_fame`.
+- **League:** whoever merged the most in a repository stands on its roof, instead of whoever merged last.
+
+## 0.3.0 - 2026-12-29
+
+- **Day and night:** on by default, and the whole page is lighter by day.
+- **Cranes:** smaller ones, attached to the side of their building.
+- **Colors:** every repository of a team has its own color, and people in the league are easier to tell apart.
+- **License:** the app is now under the MIT license.
+
+## 0.2.0 - 2026-12-29
+
+- **On by default:** goals, open work on the roofs and the cinema.
+- **Counting:** a merge that brings in work from elsewhere, like a new version of a fork's upstream, no longer counts its lines.
+
+## 0.1.4 - 2026-12-29
+
+- **Open work:** cranes, scaffolds and flames on the roofs show your open work and its checks. Turn it on with `living_city`.
+- **Cinema:** replay a day, week or month, and save it as a GIF. Turn it on with `cinema`.
+- **League:** standings and awards for the team and company cities. Turn it on with `league`.
+- **AI factories:** show which AI tools your merges credit. Turn them on with `ai_factories`.
+- **Updates:** the menu has Check for Updates.
+
+## 0.1.3 - 2026-12-28
+
+- **Weather:** the city can have the real weather of a place you name, or of where you are.
+- **OLED screens:** Protect OLED Screen in the menu lowers the risk of burn-in.
+- **Experiments:** goals with fireworks and building skins, day and night, clickable weeks and months, and team and company cities. Each has its own setting.
+- **Fixed:** repositories that move or are renamed keep their merges.
+
+## 0.1.2 - 2026-12-23
+
+- **Setup:** the window says what to do when `glab` or `gh` is missing or not logged in.
+- **Updates:** the menu and the window say when a newer version is out.
+- **Buildings:** heights are on a logarithmic scale, so one huge merge no longer flattens the rest of the city.
+
+## 0.1.1 - 2026-12-22
+
+- The first release, for macOS, Windows and Linux, with GitLab and GitHub.

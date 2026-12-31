@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod changelog;
 pub mod cinema;
 pub mod city;
 pub mod config;
