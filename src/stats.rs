@@ -291,6 +291,18 @@ pub enum Period {
     Month,
 }
 
+impl Period {
+    pub const ALL: [Period; 3] = [Period::Day, Period::Week, Period::Month];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Period::Day => "Day",
+            Period::Week => "Week",
+            Period::Month => "Month",
+        }
+    }
+}
+
 /// What the periods are called.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Names {

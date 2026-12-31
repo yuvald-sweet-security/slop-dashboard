@@ -31,6 +31,7 @@ use crate::stats::{Dashboard, Groups, Mr, Period, Row, Slice, Summary, full};
 use crate::update;
 use crate::weather::{Daytime, Weather};
 
+pub use cinema::OnGif;
 pub use sites::Work;
 
 pub const CSS: &str = include_str!("style.css");
@@ -71,7 +72,9 @@ pub enum Scope {
 }
 
 impl Scope {
-    fn name(self) -> &'static str {
+    pub const ALL: [Scope; 3] = [Scope::Mine, Scope::Team, Scope::Company];
+
+    pub fn name(self) -> &'static str {
         match self {
             Scope::Mine => "Mine",
             Scope::Team => "Team",
@@ -141,6 +144,13 @@ pub fn Page(
     #[props(default)]
     onjoin: EventHandler<(Scope, Vec<String>)>,
     #[props(default)] onskin: EventHandler<Skin>,
+    /// The period to show first.
+    #[props(default)]
+    start: Period,
+    /// Gets the period whenever another one is shown.
+    #[props(default)]
+    onperiod: EventHandler<Period>,
+    #[props(default)] ongif: OnGif,
 ) -> Element {
     let mut table = use_signal(|| false);
     let mut joining = use_signal(|| None::<Scope>);
@@ -154,7 +164,8 @@ pub fn Page(
     let wars = extras.district_wars && extras.scope == Scope::Company;
     let mut cinema_open = use_signal(|| false);
     let mut goals_open = use_signal(|| false);
-    let mut period = use_signal(Period::default);
+    let mut period = use_signal(|| start);
+    use_effect(move || onperiod.call(period()));
     let d = dashboard.read();
     let shown = d.summary(period());
     let when = d.names.when(period());
@@ -301,7 +312,7 @@ pub fn Page(
             if profiles && selected.is_some() {profiles::Profiles{dashboard,name:selected.unwrap_or_default(),onclose:move |_|standings.set(None)}} else { league::Standings { dashboard, selected, onclose: move |_| standings.set(None) } }
         }
         if cinema_open() {
-            cinema::Cinema { dashboard, initial: period(), onclose: move |_| cinema_open.set(false) }
+            cinema::Cinema { dashboard, initial: period(), ongif, onclose: move |_| cinema_open.set(false) }
         }
         if hall && hall_open(){hall::Gallery{dashboard,archive:extras.honors,onclose:move |_|hall_open.set(false)}}
         if wars && war_open(){wars::Map{dashboard,onclose:move |_|war_open.set(false)}}
@@ -636,6 +647,7 @@ fn Scene(
                         text { key: "{b.stat.repo}", class: "name", x: "{b.x:.1}", y: "{y - rise(b):.1}", {b.stat.name()} }
                     }
                 }
+                g { class: "tower",
                 if let Some(o)=d.office.as_ref().filter(|_|show_hq){hq::Building{office:o.clone(),wars,hall,onfloor}}else{
                 ellipse { cx: "{left + width / 2.0}", cy: "{bottom}", rx: "210", ry: "24", class: "ground", fill: "#0d1122" }
                 rect { x: "{left + width / 2.0 - 3.0}", y: "{top - 92.0}", width: "6", height: "36", rx: "2", class: "top3", fill: "#39427a" }
@@ -663,6 +675,7 @@ fn Scene(
                         rect { x: "{c.x + 2.0:.1}", y: "{c.y + 2.0:.1}", width: "{(c.w - 4.0).max(0.0):.1}", height: "{c.h * 0.3:.1}", rx: "2", fill: "#fff", opacity: "0.25" }
                     }
                 }
+            }
             }
             }
             if !show_hq || d.office.is_none(){div { class: "beacon", style: "left:{(left + width / 2.0) / W * 100.0:.2}%;top:{(top - 94.0) / H * 100.0:.2}%" }

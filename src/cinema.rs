@@ -155,7 +155,7 @@ fn text(out: &mut Vec<Block>, y: usize, text: &str) {
     }
 }
 
-fn gif(d: &Dashboard, period: Period) -> Result<Vec<u8>, gif::EncodingError> {
+pub fn gif(d: &Dashboard, period: Period) -> Result<Vec<u8>, gif::EncodingError> {
     let (width, height) = (WIDTH as u16, HEIGHT as u16);
     let mut gif = gif::Encoder::new(Vec::new(), width, height, PALETTE.as_flattened())?;
     gif.set_repeat(gif::Repeat::Infinite)?;
@@ -185,15 +185,17 @@ fn gif(d: &Dashboard, period: Period) -> Result<Vec<u8>, gif::EncodingError> {
     gif.into_inner()
 }
 
+pub fn file_name() -> String {
+    format!("slop-city-{}.gif", Timestamp::now().as_second())
+}
+
 /// Writes the GIF to the home folder.
-pub fn save(d: &Dashboard, period: Period) -> Result<PathBuf, String> {
-    let gif = gif(d, period).map_err(|e| e.to_string())?;
-    let name = format!("slop-city-{}.gif", Timestamp::now().as_second());
+pub fn save(gif: &[u8]) -> Result<PathBuf, String> {
     let path = std::env::home_dir()
         .ok_or("There is no home folder")?
-        .join(name);
+        .join(file_name());
     std::fs::File::create_new(&path)
-        .and_then(|mut file| file.write_all(&gif))
+        .and_then(|mut file| file.write_all(gif))
         .map_err(|e| format!("Couldn't write {}: {e}", path.display()))?;
     Ok(path)
 }

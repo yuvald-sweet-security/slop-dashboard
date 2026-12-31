@@ -1,0 +1,48 @@
+
+/* Only browsers get this. */
+html{background:var(--bg);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+#main{min-height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.offline #main{opacity:.5;transition:opacity .5s 1.5s}
+
+/* The desktop window never gets this small. */
+@media (max-width:700px),(max-height:500px){
+.tower,.beacon{display:none}
+.stage{--top:96px;flex:0 0 auto;height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+/* The city is 760 of 1360 wide, and centered at 32.5%. */
+.scene{height:min((100cqh - var(--top))*1.06,100cqw*610/760);transform:translateX(-32.5%)}
+.name{font-size:20px}
+.signs{padding:12px 16px}
+.signs b{font-size:clamp(40px,12cqh,56px)}
+.signs button{padding:7px 14px}
+.signs .party{max-width:none}
+/* These come and go, and must not push the numbers into the city. */
+.signs .back{position:absolute;top:6px;left:calc(50% + 50px);margin:0;padding:6px 10px}
+.moon,.sun{left:auto;top:40%;right:4%}
+.plane{top:calc(var(--top) - 8px)}
+main,footer{padding-left:16px;padding-right:16px}
+footer{flex-wrap:wrap}
+footer button{padding:12px;opacity:.75}
+.sites{flex:1 0 100%}
+.cards{gap:20px}
+.value b{display:block;font-size:28px}
+.dialog{width:auto;max-width:94vw;max-height:88dvh;padding:16px;overscroll-behavior:contain}
+.dialog:is(.join,.cinema,.teams){width:94vw}
+.top button{padding:8px;margin:-8px}
+.dialog :is(input,select){font-size:16px}
+.when .b{width:0;padding:0}
+.when .b i{display:none}
+.when td:first-child{white-space:nowrap}
+td,th{padding-left:8px}
+.person{grid-template-columns:1fr 1fr}
+.team-names{max-height:30dvh}
+.help dl div{grid-template-columns:1fr;gap:0}
+}
+@media (max-width:700px) and (orientation:portrait){
+.stage{--top:178px;height:auto;flex:1 0 calc(var(--top) + 78vw)}
+.signs{flex-wrap:wrap}
+/* Room for two long numbers next to each other. */
+.signs b{font-size:11vw}
+.signs hgroup{order:-1;flex:1 0 100%;margin-bottom:10px}
+.signs .back{left:auto;right:6px}
+.signs :is(.party,.loading){position:absolute;inset:calc(var(--top) - 8px) 16px auto;margin:0}
+}

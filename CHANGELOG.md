@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **On your phone:** start the app with `--serve --lan` and scan the QR code to open the city in your phone's browser. With `--headless` it also runs on a server without a screen.
 - **Ghost town:** idle buildings now crumble: first a chipped edge, then more and more, until a shell is left after two months. After 90 days the lot is empty again.
 - **Ghost town:** only the five repositories where you merged the most are shown, among those that nobody changed for a week, on free lots at the edge of the city, and the more you merged there, the taller they are. Turn it on with `ghost_town`.
 - **Building sizes:** repositories with few changed lines get a proper small building instead of a flat slab.

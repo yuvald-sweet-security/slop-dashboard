@@ -124,6 +124,56 @@ In the league, a district's score is its merges per person. Tourist is for the m
 
 To do this, the app fetches who opened each MR or PR in your groups, but never for your own city. The data covers the last 40 days and is updated every half hour. The first time, it can take several minutes to arrive.
 
+## On your phone
+
+The app can also serve the city as a web page. Quit it, then start it again with `--serve`:
+
+```bash
+# macOS
+"/Applications/Slop Meter.app/Contents/MacOS/slop-meter" --serve --lan
+```
+
+```bash
+# Linux and Windows
+slop-meter --serve --lan
+```
+
+It prints a link and a QR code. Scan it with a phone in the same network. The page updates by itself and connects again after the phone slept. On a small screen it shows the city without the tower.
+
+| | |
+|---|---|
+| `--serve` | Serves the page next to the menu bar app, but only to this computer. |
+| `--lan` | Lets other devices connect. |
+| `--headless` | Only syncs and serves, without a menu bar icon or a window. |
+| `--port 8000` | Uses another port than 7567, or 7568 with `--github`. |
+| `--url https://slop.example.com` | The address behind a reverse proxy. The proxy has to pass on the `Host` header and websockets. |
+
+- **The link is a secret.** Whoever has it sees what you see and can change your groups and teams. Your `glab` or `gh` login never leaves the computer. The link stays the same after a restart. To make it invalid, delete `server-key` in the data folder (for GitHub, in `github` inside it) and start the app again.
+- **`--lan` is plain HTTP,** so others in the same network could read along. Only use it in a network that you trust or through a VPN like Tailscale, or put a proxy with HTTPS in front and use `--url` instead.
+- The computer has to be awake, and its time zone decides when a day starts.
+
+| | Data folder |
+|---|---|
+| macOS | `~/Library/Application Support/Slop Meter` |
+| Linux | `~/.local/share/slop-meter` |
+| Windows | `%LOCALAPPDATA%\Slop Meter` |
+
+### On a server
+
+A build without the desktop app needs neither WebKitGTK nor GTK:
+
+```bash
+cargo install --locked --no-default-features --git https://github.com/yuvald-sweet-security/slop-dashboard.git
+```
+
+Log in to `glab` or `gh` there, then run:
+
+```bash
+slop-meter --serve --headless --lan
+```
+
+It keeps its own history and settings, and shows the merges of that one login.
+
 ## Experiments
 
 These features are off unless you turn them on at the end of `config.toml`. Quit the app and start it again after a change. This turns on all of them:
@@ -163,6 +213,7 @@ To compare with and without, `slop-meter --mock` uses the same settings on made-
 - The menu bar process calls `glab` or `gh` every 10 minutes and keeps the history in one JSON file. It never reads your token.
 - The first start fetches the last 30 days, then works back to about 400 days with pauses in between.
 - The window is a separate process that gets the history over a pipe and exits when closed, so no webview stays in memory.
+- With `--serve`, the page runs on the computer, and the browser only gets its changes over a websocket ([Dioxus LiveView](https://dioxuslabs.com)).
 
 | File | |
 |---|---|
@@ -178,7 +229,10 @@ To compare with and without, `slop-meter --mock` uses the same settings on made-
 | `src/stats.rs` | days, weeks and months |
 | `src/cinema.rs` | the replay and the GIF |
 | `src/city.rs`, `src/ui.rs`, `src/ui/`, `src/style.css`, `src/idle.js` | the page |
-| `src/agent.rs`, `src/window.rs` | the two processes |
+| `src/engine.rs` | what the menu bar app and the server share |
+| `src/agent.rs`, `src/window.rs` | the two processes of the desktop app |
+| `src/feed.rs`, `src/host.rs` | how data gets to the page, in the window and on the server |
+| `src/server.rs`, `src/client.js`, `src/phone.css` | the server, and what only browsers get |
 | `src/update.rs` | the check for a newer version |
 | `src/changelog.rs` | what is new after an update |
 | `src/mock.rs` | made-up data for `--mock` |

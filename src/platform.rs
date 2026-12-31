@@ -62,6 +62,20 @@ pub fn inform(message: &str) {
     dialog(message, false);
 }
 
+/// Release builds for Windows start without the terminal that they were called from.
+pub fn use_terminal() {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+        // SAFETY: it only changes where the output of this process goes. It fails if there already is a console.
+        let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    }
+}
+
+#[cfg(not(feature = "desktop"))]
+fn dialog(_: &str, _: bool) {}
+
+#[cfg(feature = "desktop")]
 fn dialog(message: &str, warning: bool) {
     #[cfg(any(target_os = "macos", windows))]
     {

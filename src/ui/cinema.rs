@@ -7,8 +7,11 @@ use std::time::Duration;
 use dioxus::prelude::*;
 
 use super::pressed;
-use crate::cinema::{HEIGHT, PALETTE, WIDTH, frame, save};
+use crate::cinema::{HEIGHT, PALETTE, WIDTH, frame, gif, save};
 use crate::stats::{Dashboard, Period, full};
+
+/// Gets a GIF, and returns what to say about it. `None` saves it in the home folder.
+pub type OnGif = Option<Callback<Vec<u8>, String>>;
 
 /// How long a replay takes at normal speed, and the most steps in it.
 const LENGTH_MS: usize = 30_000;
@@ -19,6 +22,7 @@ const MOST_STEPS: usize = 300;
 pub(super) fn Cinema(
     dashboard: ReadSignal<Dashboard>,
     initial: Period,
+    ongif: OnGif,
     onclose: EventHandler<()>,
 ) -> Element {
     let d = use_hook(|| Arc::new(dashboard.peek().clone()));
@@ -113,11 +117,15 @@ pub(super) fn Cinema(
                                     saving.set(true);
                                     status.set("Saving…".into());
                                     spawn(async move {
-                                        let saved = tokio::task::spawn_blocking(move || save(&d, shown)).await;
-                                        status.set(match saved {
-                                            Ok(Ok(path)) => format!("Saved {}", path.display()),
-                                            Ok(Err(message)) => message,
-                                            Err(e) => e.to_string(),
+                                        let make = move || gif(&d, shown).map_err(|e| e.to_string());
+                                        status.set(match (tokio::task::spawn_blocking(make).await, ongif) {
+                                            (Ok(Ok(gif)), Some(ongif)) => ongif.call(gif),
+                                            (Ok(Ok(gif)), None) => match save(&gif) {
+                                                Ok(path) => format!("Saved {}", path.display()),
+                                                Err(message) => message,
+                                            },
+                                            (Ok(Err(message)), _) => message,
+                                            (Err(e), _) => e.to_string(),
                                         });
                                         saving.set(false);
                                     });

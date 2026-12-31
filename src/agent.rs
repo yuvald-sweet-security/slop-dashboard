@@ -3,12 +3,9 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::panic::catch_unwind;
-use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel};
-use std::thread::JoinHandle;
 use std::time::Duration;
 
 use dioxus::desktop::tao::event::{Event, StartCause};
@@ -17,41 +14,28 @@ use dioxus::desktop::trayicon::menu::{
     CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem,
 };
 use dioxus::desktop::trayicon::{Icon, TrayIcon, TrayIconBuilder};
-use jiff::{Timestamp, Zoned, civil::Date};
+use jiff::civil::Date;
 
-use crate::config::{Config, Crowd};
-use crate::forge::{Details, Forge};
-use crate::stats::{Dashboard, compact, full};
-use crate::store::Store;
-use crate::sync::Plan;
-use crate::weather::{self, Place, Point, Report, Weather};
-use crate::{changelog, location, mock, platform, sync, update, window};
+use crate::config::Config;
+use crate::engine::{self, Client, Engine};
+use crate::forge::Forge;
+use crate::server::{self, Server};
+use crate::stats::{compact, full};
+use crate::weather::{Place, Point};
+use crate::{changelog, feed, location, platform, update, window};
 
 pub const BACKGROUND_FLAG: &str = "--background";
 /// How often to look whether the computer moved.
 const LOCATE_INTERVAL: Duration = Duration::from_secs(3 * 60 * 60);
 
 enum Msg {
-    Data {
-        json: Arc<str>,
-        lines: u64,
-        mrs: usize,
-    },
-    /// Everyone's merges, as a line for the window.
-    Everyone(Arc<str>),
-    /// What the window wants to be remembered, as JSON.
-    Progress(String),
-    /// The user chose other groups in the window.
-    Crowd(Crowd),
+    Engine(engine::Msg),
     Menu(MenuId),
     Open(Option<Date>),
     Update(update::Report),
-    Weather(Report),
     Locate,
     Located(Result<Point, String>),
-    WindowClosed {
-        failed: bool,
-    },
+    WindowClosed { failed: bool },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -64,47 +48,33 @@ pub enum Mode {
     Mock,
 }
 
-/// `date` is the day to show first instead of today.
-pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> ExitCode {
-    let mut crowd = config.crowd();
-    let Config {
-        city, experiments, ..
-    } = config;
-    if mode == Mode::Mock {
-        mock::rename_groups(&mut crowd);
-    }
+/// `date` is the day to show first instead of today. `serve` also shows the page to browsers.
+pub fn run(
+    forge: Forge,
+    mode: Mode,
+    date: Option<Date>,
+    config: Config,
+    serve: Option<server::Options>,
+) -> ExitCode {
     let open = mode != Mode::Background;
-    let dir = forge.dir(&if mode == Mode::Mock {
-        std::env::temp_dir().join("slop-meter-mock")
-    } else {
-        platform::data_dir()
-    });
-    if let Err(e) = std::fs::create_dir_all(&dir) {
-        platform::alert(&format!(
-            "Slop Meter couldn't create {}: {e}",
-            dir.display()
-        ));
-        return ExitCode::FAILURE;
-    }
-    let port_file = dir.join("port");
-    // The setting is on while this file exists.
-    let oled_file = dir.join("oled");
-    // The weather follows the computer's location while this file exists. It has the last known one.
-    let location_file = dir.join("location");
-    let progress_file = dir.join("progress.json");
-    let version_file = dir.join("version");
-    // The lock lasts as long as this file handle, so it has to stay alive until exit.
-    let lock = match std::fs::File::create(dir.join("lock")) {
+    let dir = engine::dir(forge, mode == Mode::Mock);
+    let lock = match engine::lock(&dir) {
         Ok(lock) => lock,
-        Err(e) => {
-            platform::alert(&format!(
-                "Slop Meter couldn't write to {}: {e}",
-                dir.display()
-            ));
+        Err(message) => {
+            platform::alert(&message);
             return ExitCode::FAILURE;
         }
     };
-    if lock.try_lock().is_err() {
+    let port_file = dir.join("port");
+    // The setting is on while this file exists.
+    let oled_file = dir.join("oled");
+    let location_file = engine::location_file(&dir);
+    let version_file = dir.join("version");
+    let Some(lock) = lock else {
+        if serve.is_some() {
+            platform::alert(server::RUNNING);
+            return ExitCode::FAILURE;
+        }
         let port = std::fs::read_to_string(&port_file)
             .ok()
             .and_then(|p| p.parse::<u16>().ok());
@@ -115,7 +85,17 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
             return ExitCode::FAILURE;
         }
         return ExitCode::SUCCESS;
-    }
+    };
+    let server = match serve
+        .map(|options| Server::bind(&dir, forge, options))
+        .transpose()
+    {
+        Ok(server) => server,
+        Err(message) => {
+            platform::alert(&message);
+            return ExitCode::FAILURE;
+        }
+    };
 
     // The version before an update, until the window has shown what is new.
     let mut updated_from =
@@ -135,33 +115,15 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
         move |e: MenuEvent| drop(proxy.send_event(Msg::Menu(e.id)))
     }));
 
-    let (refresh, refreshes) = channel();
-    std::thread::spawn({
+    let post = {
         let proxy = proxy.clone();
-        let history = dir.join("history.json");
-        move || {
-            let publish = |store: &Store| publish(store, &proxy);
-            match mode {
-                Mode::Mock => mock::run(refreshes, publish),
-                _ => sync::run(
-                    Plan::mine(forge, Details::default()),
-                    history,
-                    refreshes,
-                    publish,
-                ),
-            }
-        }
-    });
-    let mut group_sync = None;
-    let mut sync_groups = {
-        let (dir, proxy) = (dir.clone(), proxy.clone());
-        move |crowd: &Crowd| {
-            let old = group_sync.take();
-            group_sync = GroupSync::start(forge, mode, &dir, crowd, &proxy, old);
-            group_sync.as_ref().map(|s| s.refresh.clone())
-        }
+        move |msg| drop(proxy.send_event(Msg::Engine(msg)))
     };
-    let mut group_refresh = sync_groups(&crowd);
+    let mut engine = Engine::start(forge, mode == Mode::Mock, dir, &config, post.clone());
+    if let Some(server) = server {
+        println!("{}", server.invitation());
+        engine.connect(Client::Server, server.run(forge, post));
+    }
 
     let (check, checks) = channel();
     if mode != Mode::Mock {
@@ -172,26 +134,8 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
         });
     }
 
-    let (places, placed) = channel();
-    std::thread::spawn({
-        let proxy = proxy.clone();
-        move || {
-            let report = |report| drop(proxy.send_event(Msg::Weather(report)));
-            match mode {
-                Mode::Mock => mock::weather(placed, report),
-                _ => weather::watch(placed, report),
-            }
-        }
-    });
+    let city = config.city;
     let locates = city.is_none() && location_file.exists();
-    if let Some(city) = &city {
-        let _ = places.send(Some(Place::City(city.clone())));
-    } else if let Some(point) = std::fs::read_to_string(&location_file)
-        .ok()
-        .and_then(|text| Point::parse(&text))
-    {
-        let _ = places.send(Some(Place::Point(point)));
-    }
     std::thread::spawn({
         let proxy = proxy.clone();
         move || {
@@ -202,12 +146,9 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
     });
 
     let mut tray = None;
-    let mut weather = Weather::default();
     // The user just turned the location on, and should hear if it fails.
     let mut asked_to_locate = false;
-    let mut child: Option<Sender<Arc<str>>> = None;
-    let mut data: Option<Arc<str>> = None;
-    let mut everyone: Option<Arc<str>> = None;
+    let mut has_window = false;
     let mut newer: Option<String> = None;
     let mut open_when_ready = open;
     let mut date = date;
@@ -235,37 +176,16 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
                 date = None;
                 show = true;
             }
-            Event::UserEvent(Msg::Data { json, lines, mrs }) => {
-                if let Some(tray) = &tray {
-                    tray.show(lines, mrs);
+            Event::UserEvent(Msg::Engine(msg)) => {
+                if let engine::Msg::Data { lines, mrs, .. } = &msg {
+                    if let Some(tray) = &tray {
+                        tray.show(*lines, *mrs);
+                    }
+                    show = std::mem::take(&mut open_when_ready);
                 }
-                if let Some(child) = &child {
-                    let _ = child.send(json.clone());
+                if let Err(message) = engine.handle(msg) {
+                    platform::alert(&message);
                 }
-                data = Some(json);
-                show = std::mem::take(&mut open_when_ready);
-            }
-            Event::UserEvent(Msg::Everyone(line)) => {
-                if let Some(child) = &child {
-                    let _ = child.send(line.clone());
-                }
-                everyone = Some(line);
-            }
-            Event::UserEvent(Msg::Progress(json)) => {
-                if let Err(e) = std::fs::write(&progress_file, json) {
-                    eprintln!("couldn't save the progress: {e}");
-                }
-            }
-            Event::UserEvent(Msg::Crowd(chosen)) => {
-                if mode != Mode::Mock
-                    && let Err(e) = chosen.save(&crowd, &platform::config_file())
-                {
-                    platform::alert(&format!("Slop Meter couldn't save your choice. {e}"));
-                }
-                crowd = chosen;
-                // Its thread only ends once nobody can ask it to refresh.
-                drop(group_refresh.take());
-                group_refresh = sync_groups(&crowd);
             }
             Event::UserEvent(Msg::Open(requested)) => {
                 date = requested;
@@ -275,9 +195,7 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
                 if let Some(tray) = &mut tray {
                     tray.offer_update(&version);
                 }
-                if let Some(child) = &child {
-                    let _ = child.send(window::update_line(&version).into());
-                }
+                engine.tell(Client::Window, feed::update_line(&version));
                 newer = Some(version);
                 if asked {
                     let _ = webbrowser::open(update::PAGE);
@@ -293,18 +211,6 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
             Event::UserEvent(Msg::Update(update::Report::Failed)) => {
                 platform::alert("Slop Meter couldn't check for updates. Try again later.");
             }
-            Event::UserEvent(Msg::Weather(Report::Weather(latest))) => {
-                weather = latest;
-                if let Some(child) = &child {
-                    let _ = child.send(window::weather_line(weather).into());
-                }
-            }
-            Event::UserEvent(Msg::Weather(Report::UnknownCity(city))) => {
-                platform::alert(&format!(
-                    "Slop Meter can't find the city \"{city}\" to get its weather. Try another spelling or a bigger city nearby in {}.",
-                    platform::config_file().display()
-                ));
-            }
             Event::UserEvent(Msg::Locate) => {
                 if city.is_none() && location_file.exists() {
                     let proxy = proxy.clone();
@@ -318,7 +224,7 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
                 if let Err(e) = std::fs::write(&location_file, point.to_string()) {
                     eprintln!("couldn't save the location: {e}");
                 }
-                let _ = places.send(Some(Place::Point(point)));
+                engine.locate(Some(Place::Point(point)));
             }
             Event::UserEvent(Msg::Located(Err(message))) => {
                 if std::mem::take(&mut asked_to_locate) {
@@ -335,7 +241,8 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
                 }
             }
             Event::UserEvent(Msg::WindowClosed { failed }) => {
-                child = None;
+                has_window = false;
+                engine.disconnect(Client::Window);
                 if failed {
                     platform::alert(platform::NO_WINDOW);
                 }
@@ -356,9 +263,7 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
                         if let Err(e) = saved {
                             eprintln!("couldn't save the OLED setting: {e}");
                         }
-                        if let Some(child) = &child {
-                            let _ = child.send(window::oled_line(on).into());
-                        }
+                        engine.tell(Client::Window, feed::oled_line(on));
                     }
                 }
                 LOCATION => {
@@ -367,7 +272,7 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
                         let saved = if asked_to_locate {
                             std::fs::write(&location_file, "")
                         } else {
-                            let _ = places.send(None);
+                            engine.locate(None);
                             std::fs::remove_file(&location_file)
                         };
                         match saved {
@@ -378,12 +283,7 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
                 }
                 CHECK => drop(check.send(())),
                 UPDATE => drop(webbrowser::open(update::PAGE)),
-                SYNC => {
-                    let _ = refresh.send(());
-                    if let Some(refresh) = &group_refresh {
-                        let _ = refresh.send(());
-                    }
-                }
+                SYNC => engine.sync_now(),
                 LOGIN => {
                     if let Some(tray) = &tray {
                         let on = tray.login.is_checked();
@@ -399,109 +299,31 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
             _ => {}
         }
         if show {
-            match (&child, &data) {
-                (Some(child), _) => drop(child.send(window::show_line(date).into())),
-                (None, Some(json)) => match spawn_window(forge, &proxy) {
+            if has_window {
+                engine.tell(Client::Window, feed::show_line(date));
+            } else if !engine.is_ready() {
+                open_when_ready = true;
+            } else {
+                match spawn_window(forge, &proxy) {
                     Ok(tx) => {
-                        let _ = tx.send(window::show_line(date).into());
-                        let _ = tx.send(window::experiments_line(&experiments).into());
-                        let _ = tx.send(window::crowd_line(&crowd).into());
-                        let saved = std::fs::read_to_string(&progress_file);
-                        let _ = tx.send(window::progress_line(saved.unwrap_or_default().trim()).into());
-                        let _ = tx.send(json.clone());
-                        if let Some(everyone) = &everyone {
-                            let _ = tx.send(everyone.clone());
-                        }
-                        let _ = tx.send(window::oled_line(oled_file.exists()).into());
-                        let _ = tx.send(window::weather_line(weather).into());
+                        let _ = tx.send(feed::show_line(date).into());
+                        engine.connect(Client::Window, tx);
+                        engine.tell(Client::Window, feed::oled_line(oled_file.exists()));
                         if let Some(version) = &newer {
-                            let _ = tx.send(window::update_line(version).into());
+                            engine.tell(Client::Window, feed::update_line(version));
                         }
                         if let Some(seen) = updated_from.take() {
-                            let _ = tx.send(window::news_line(&seen).into());
+                            engine.tell(Client::Window, feed::news_line(&seen));
                         }
-                        child = Some(tx);
+                        has_window = true;
                     }
                     Err(e) => platform::alert(&format!(
                         "Slop Meter couldn't open its window: {e}. If you moved the app, quit it and start it again."
                     )),
-                },
-                (None, None) => open_when_ready = true,
+                }
             }
         }
     })
-}
-
-/// The thread that fetches everyone's merges.
-struct GroupSync {
-    refresh: Sender<()>,
-    stop: Arc<AtomicBool>,
-    thread: JoinHandle<()>,
-}
-
-impl GroupSync {
-    /// Takes over from `old`, which may be in the middle of a sync. Does nothing without groups.
-    fn start(
-        forge: Forge,
-        mode: Mode,
-        dir: &Path,
-        crowd: &Crowd,
-        proxy: &EventLoopProxy<Msg>,
-        old: Option<GroupSync>,
-    ) -> Option<Self> {
-        let old = old.map(|old| {
-            old.stop.store(true, Relaxed);
-            old.thread
-        });
-        let groups = crowd.groups();
-        if groups.is_empty() {
-            return None;
-        }
-        let (refresh, refreshes) = channel();
-        let stop = Arc::new(AtomicBool::new(false));
-        let history = dir.join("everyone.json");
-        let (awards, crowd) = (dir.join("hall-of-fame.json"), crowd.clone());
-        let plan = Plan::groups(forge, groups, stop.clone());
-        let proxy = proxy.clone();
-        let thread = std::thread::spawn(move || {
-            // Both write to the same file.
-            if let Some(old) = old {
-                let _ = old.join();
-            }
-            let publish = |store: &Store| {
-                let mut store = store.clone();
-                store.honors = crate::honors::archive(&awards, &crowd, &store, &Zoned::now());
-                match serde_json::to_string(&store) {
-                    Ok(json) => {
-                        let line = window::everyone_line(&json).into();
-                        let _ = proxy.send_event(Msg::Everyone(line));
-                    }
-                    Err(e) => eprintln!("couldn't encode everyone's history: {e}"),
-                }
-            };
-            match mode {
-                Mode::Mock => publish(&mock::everyone(Timestamp::now())),
-                _ => sync::run(plan, history, refreshes, publish),
-            }
-        });
-        Some(GroupSync {
-            refresh,
-            stop,
-            thread,
-        })
-    }
-}
-
-fn publish(store: &Store, proxy: &EventLoopProxy<Msg>) {
-    let today = Dashboard::new(&store.mrs, store.covered_from, &Zoned::now(), None).day;
-    match serde_json::to_string(store) {
-        Ok(json) => drop(proxy.send_event(Msg::Data {
-            json: json.into(),
-            lines: today.lines(),
-            mrs: today.mrs,
-        })),
-        Err(e) => eprintln!("couldn't encode the history: {e}"),
-    }
 }
 
 fn ask_to_open(port: u16, date: Option<Date>) -> std::io::Result<()> {
@@ -541,10 +363,8 @@ fn spawn_window(forge: Forge, proxy: &EventLoopProxy<Msg>) -> std::io::Result<Se
         let proxy = proxy.clone();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                if let Some(json) = window::read_progress(&line) {
-                    let _ = proxy.send_event(Msg::Progress(json.into()));
-                } else if let Some(crowd) = window::read_crowd(&line) {
-                    let _ = proxy.send_event(Msg::Crowd(crowd));
+                if let Some(msg) = engine::Msg::read(Client::Window, &line) {
+                    let _ = proxy.send_event(Msg::Engine(msg));
                 }
             }
         });
