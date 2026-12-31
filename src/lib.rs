@@ -12,6 +12,7 @@ pub mod league;
 pub mod location;
 pub mod mock;
 pub mod platform;
+pub mod ruins;
 pub mod setup;
 pub mod sites;
 pub mod stats;

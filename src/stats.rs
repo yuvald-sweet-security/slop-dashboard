@@ -9,6 +9,7 @@ use jiff::{ToSpan, Zoned, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 
 use crate::city::COLORS;
+use crate::ruins;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Mr {
@@ -344,6 +345,7 @@ fn week_start(date: Date) -> Date {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dashboard {
     pub office: Option<crate::teams::Office>,
+    /// Repositories that crumble, and the days since their last merge.
     pub dormant: Vec<(String, u64)>,
     pub names: Names,
     pub groups: Groups,
@@ -371,31 +373,40 @@ impl Dashboard {
         Self::build(mrs, Groups::inside_shared(mrs), covered_from, now, date)
     }
 
+    /// Finds the repositories that got the most merges among those without a recent one.
     pub fn with_dormant(mut self, history: &[Mr], enabled: bool) -> Self {
-        if enabled {
-            let mut seen = std::collections::HashSet::new();
-            let zone = jiff::tz::TimeZone::system();
-            let as_date = |seconds| {
-                jiff::Timestamp::from_second(seconds)
-                    .ok()
-                    .map(|t| t.to_zoned(zone.clone()).date())
-            };
-            let Some(day) = as_date(self.starts[0]) else {
-                return self;
-            };
-            let end = start_of(day.saturating_add(1.day()), &zone);
-            for m in history.iter().rev().filter(|m| m.merged_at < end) {
-                if seen.insert(&m.repo) {
-                    let Some(last) = as_date(m.merged_at) else {
-                        continue;
-                    };
-                    let days = day.since(last).unwrap_or_default().get_days();
-                    if days >= 7 {
-                        self.dormant.push((m.repo.clone(), days as u64));
-                    }
-                }
-            }
+        const MOST: usize = 3;
+        if !enabled {
+            return self;
         }
+        let zone = TimeZone::system();
+        let as_date = |seconds| {
+            let time = jiff::Timestamp::from_second(seconds).ok()?;
+            Some(time.to_zoned(zone.clone()).date())
+        };
+        let Some(day) = as_date(self.starts[0]) else {
+            return self;
+        };
+        let end = start_of(day.saturating_add(1.day()), &zone);
+        // The number of merges and the time of the last one.
+        let mut repos: HashMap<&str, (usize, i64)> = HashMap::new();
+        for m in history.iter().filter(|m| m.merged_at < end) {
+            let (merges, last) = repos.entry(&m.repo).or_default();
+            *merges += 1;
+            *last = m.merged_at.max(*last);
+        }
+        let mut idle: Vec<_> = repos
+            .into_iter()
+            .filter_map(|(repo, (merges, last))| {
+                let days = day.since(as_date(last)?).ok()?.get_days().try_into().ok()?;
+                ruins::AGES
+                    .contains(&days)
+                    .then_some((merges, last, repo, days))
+            })
+            .collect();
+        idle.sort_unstable_by(|a, b| b.cmp(a));
+        let top = idle.into_iter().take(MOST);
+        self.dormant = top.map(|(.., repo, days)| (repo.into(), days)).collect();
         self
     }
 

@@ -2,6 +2,7 @@
 
 use std::fmt::Write;
 
+use crate::ruins::{self, Ruin};
 use crate::stats::{RepoStat, Summary};
 
 pub const W: f64 = 1360.0;
@@ -23,14 +24,15 @@ pub const RGB: [[u8; 3]; COLORS.len()] = [
     [184, 79, 208],
     [168, 98, 63],
 ];
-const NIGHT: [f64; 3] = [10.0, 13.0, 28.0];
-const LIGHT: [f64; 3] = [236.0, 234.0, 246.0];
+pub const NIGHT: [f64; 3] = [10.0, 13.0, 28.0];
+pub const LIGHT: [f64; 3] = [236.0, 234.0, 246.0];
 const CENTER_X: f64 = 442.0;
+const MIN_HEIGHT: f64 = 35.0;
 /// Lots per district side, for a day and for longer periods or more people.
 const MAX_LOTS: usize = 4;
 const MAX_LOTS_CROWDED: usize = 7;
 
-type Point = (f64, f64);
+pub type Point = (f64, f64);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Look {
@@ -44,10 +46,12 @@ pub struct Look {
 }
 
 fn mix(color: usize, share: f64, with: [f64; 3]) -> String {
-    let [r, g, b] = std::array::from_fn(|i| {
-        (f64::from(RGB[color][i]) * share + with[i] * (1.0 - share)).round() as u8
-    });
+    let [r, g, b] = blend(RGB[color].map(f64::from), share, with).map(|v| v.round() as u8);
     format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+pub fn blend(color: [f64; 3], share: f64, with: [f64; 3]) -> [f64; 3] {
+    std::array::from_fn(|i| color[i] * share + with[i] * (1.0 - share))
 }
 
 fn polygon(points: &[Point]) -> String {
@@ -72,6 +76,8 @@ pub struct Building {
     pub dark_right: (String, String),
     pub lit: String,
     pub label: Option<f64>,
+    /// Replaces the walls, roof and windows.
+    pub ruin: Option<Ruin>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -95,6 +101,11 @@ pub struct City {
 
 impl City {
     pub fn new(summary: &Summary, look: Look) -> Self {
+        Self::with_ruins(summary, &[], look)
+    }
+
+    /// `idle` repositories, with their days since the last merge, only take lots that nobody else needs.
+    pub fn with_ruins(summary: &Summary, idle: &[(RepoStat, u64)], look: Look) -> Self {
         let mut districts: [Vec<&RepoStat>; 4] = Default::default();
         for (i, repo) in summary.repos.iter().enumerate() {
             districts[if look.mixed { i % 4 } else { repo.color.min(3) }].push(repo);
@@ -139,7 +150,7 @@ impl City {
         }
 
         let half = tile * 0.8;
-        let mut lots = Vec::new();
+        let mut free = Vec::new();
         let mut placed = Vec::new();
         for (d, repos) in districts.iter().enumerate() {
             for (i, slot) in slots.iter().enumerate() {
@@ -147,22 +158,35 @@ impl City {
                 let (x, y) = at(a, b);
                 match repos.get(i) {
                     Some(repo) => {
-                        let height = if repo.mrs == 0 {
-                            42.0
-                        } else {
-                            7.0 + (repo.lines as f64).ln_1p() / most.ln_1p() * max_height
-                        };
+                        let size = (repo.lines as f64).ln_1p() / most.ln_1p();
+                        let height = MIN_HEIGHT + size * (max_height + 7.0 - MIN_HEIGHT);
                         placed.push((a + b, building(repo, look.daylight, x, y, half, height)));
                     }
-                    None => lots.push(polygon(&[
-                        (x, y - half / 2.0),
-                        (x + half, y),
-                        (x, y + half / 2.0),
-                        (x - half, y),
-                    ])),
+                    None => free.push((a + b, (x, y))),
                 }
             }
         }
+        for (repo, days) in idle {
+            // Little stands in front of the outermost lot.
+            let away = |i: &usize| (free[*i].1.0 - CENTER_X).abs();
+            let best = (0..free.len()).max_by(|i, j| away(i).total_cmp(&away(j)));
+            let Some(best) = best else { break };
+            let (depth, (x, y)) = free.swap_remove(best);
+            let mut b = building(repo, look.daylight, x, y, half * 0.85, ruins::HEIGHT);
+            b.ruin = Some(Ruin::new(&b, *days, look.daylight));
+            placed.push((depth, b));
+        }
+        let lots = free
+            .into_iter()
+            .map(|(_, (x, y))| {
+                polygon(&[
+                    (x, y - half / 2.0),
+                    (x + half, y),
+                    (x, y + half / 2.0),
+                    (x - half, y),
+                ])
+            })
+            .collect();
         placed.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut buildings: Vec<Building> = placed.into_iter().map(|p| p.1).collect();
         label_tallest(&mut buildings, 5);
@@ -321,6 +345,7 @@ fn building(stat: &RepoStat, daylight: bool, x: f64, y: f64, half: f64, h: f64) 
         dark_right: (mix(color, dark_right_share, NIGHT), dark_right),
         lit,
         label: None,
+        ruin: None,
     }
 }
 
@@ -498,7 +523,41 @@ mod tests {
         };
         let (huge, small, empty) = (height("town/r0"), height("town/r1"), height("town/r2"));
         assert!(small > huge * 0.35 && small < huge, "{small} of {huge}");
-        assert!(empty > 0.0 && empty < small);
+        assert!(empty >= MIN_HEIGHT - 0.1 && empty < small);
+    }
+
+    #[test]
+    fn ruins_only_take_free_lots() {
+        let ruin = |i: usize| {
+            let stat = RepoStat {
+                repo: format!("ghost/r{i}"),
+                color: i % 4,
+                mrs: 0,
+                lines: 0,
+            };
+            (stat, 20)
+        };
+        let ruins: Vec<_> = (0..3).map(ruin).collect();
+        for mixed in [false, true] {
+            let look = Look {
+                mixed,
+                ..Look::default()
+            };
+            for (repos, room) in [(0, 3), (5, 3), (15, 1), (16, 0)] {
+                let mut day = day(repos);
+                for (i, repo) in day.repos.iter_mut().enumerate() {
+                    repo.color = i % 4;
+                }
+                let before = City::new(&day, look);
+                let after = City::with_ruins(&day, &ruins, look);
+                let (idle, active): (Vec<_>, Vec<_>) =
+                    after.buildings.iter().partition(|b| b.ruin.is_some());
+                assert_eq!(idle.len(), room, "{repos} repos");
+                assert_eq!(after.lots.len(), before.lots.len() - room);
+                let same = |(a, b): (&&Building, &Building)| (a.x, a.roof_y) == (b.x, b.roof_y);
+                assert!(active.iter().zip(&before.buildings).all(same));
+            }
+        }
     }
 
     #[test]

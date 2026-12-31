@@ -521,11 +521,6 @@ fn Scene(
     let land = plans.as_ref().unwrap_or(&city);
     let d = dashboard.read();
     let sites = sites.read();
-    let ages: HashMap<_, _> = d
-        .dormant
-        .iter()
-        .map(|(name, age)| (name.as_str(), *age))
-        .collect();
     let lit = lit_windows(d.mrs(period()), &d.groups, forge);
     let tower = Tower::new(lit.len());
     let rigs = demolition::sites(&sites);
@@ -582,12 +577,16 @@ fn Scene(
                                 let path = b.stat.repo.clone();
                                 move |_| onopen.call(path.clone())
                             },
-                            for (n , (fill , points)) in b.faces.iter().enumerate() {
-                                polygon { key: "{n}", class: if n == 2 { "roof" } else { "wall" }, style: "--fill:{fill}", points: "{points}", fill: "{fill}" }
+                            if let Some(ruin) = &b.ruin {
+                                {ghosts::ruin(&b.stat.repo, ruin)}
+                            } else {
+                                for (n , (fill , points)) in b.faces.iter().enumerate() {
+                                    polygon { key: "{n}", class: if n == 2 { "roof" } else { "wall" }, style: "--fill:{fill}", points: "{points}", fill: "{fill}" }
+                                }
+                                path { d: "{b.dark_left.1}", fill: "{b.dark_left.0}" }
+                                path { d: "{b.dark_right.1}", fill: "{b.dark_right.0}" }
+                                path { d: "{b.lit}", fill: "#ffd894" }
                             }
-                            path { d: "{b.dark_left.1}", fill: "{b.dark_left.0}" }
-                            path { d: "{b.dark_right.1}", fill: "{b.dark_right.0}" }
-                            if let Some(age)=ages.get(b.stat.repo.as_str()){ {ghosts::decay(b,*age)} }else{path { d: "{b.lit}", fill: "#ffd894" }}
                         }
                         if let Some(site) = rigs.get(b.stat.repo.as_str()) {
                             g { transform:"translate({b.x - b.half} {b.roof_y + b.half / 2.0}) scale(-1 1)", class:"rig", onclick:{let path=site.path(forge);move |_|onopen.call(path.clone())},

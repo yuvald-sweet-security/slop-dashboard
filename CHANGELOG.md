@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Ghost town:** idle buildings now crumble: first a chipped edge, then more and more, until a shell is left after two months. After 90 days the lot is empty again.
+- **Ghost town:** only the three idle repositories with the most merges are shown, on free lots at the edge of the city, and they are always smaller than active ones. Turn it on with `ghost_town`.
+- **Building sizes:** repositories with few changed lines get a proper small building instead of a flat slab.
+
 ## 0.7.0 - 2026-12-31
 
 - **Team and Company:** see the city of everyone's merges in your team or company. Click Team or Company at the top and choose your groups; the app lists the ones you are in. It fetches others' merges only after that.

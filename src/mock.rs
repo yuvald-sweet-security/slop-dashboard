@@ -31,6 +31,14 @@ const REPOS: [&str; 16] = [
     "suburbs/streetlight",
 ];
 
+/// Repositories that nobody works on anymore, with the days since the last merge.
+const IDLE: [(&str, i64); 4] = [
+    ("harbor/cannery", 39),
+    ("downtown/disco", 33),
+    ("suburbs/mall", 10),
+    ("uptown/kiosk", 20),
+];
+
 /// Small, repeatable pseudo-random numbers.
 struct Dice(u64);
 
@@ -68,11 +76,28 @@ pub fn store(now: Timestamp) -> Store {
             mrs.push(dice.mr(mrs.len() as u64 + 1, merged_at));
         }
     }
+    mrs.extend(idle(now));
     let mut store = Store::default();
     store.merge(mrs);
     store.covered_from = Some(now - DAYS * 86_400);
     store.synced_to = Some(now);
     store
+}
+
+fn idle(now: i64) -> impl Iterator<Item = Mr> {
+    IDLE.iter()
+        .zip([4, 3, 2, 1])
+        .flat_map(move |((repo, days), merges)| {
+            (0..merges).map(move |i| Mr {
+                repo_id: (*repo).into(),
+                repo: (*repo).into(),
+                iid: i + 1,
+                merged_at: now - days * 86_400 - i as i64 * 60,
+                added: 40,
+                deleted: 9,
+                author: Some("builder1".into()),
+            })
+        })
 }
 
 /// Replaces the groups of the config file with made-up ones, if it has any.
@@ -119,6 +144,7 @@ pub fn everyone(now: Timestamp) -> Store {
     let now = now.as_second();
     let mrs = (0..DAYS * 90)
         .map(|i| dice.mr(i as u64 + 1, now - i * 960))
+        .chain(idle(now))
         .collect();
     let mut store = Store::default();
     store.merge(mrs);
