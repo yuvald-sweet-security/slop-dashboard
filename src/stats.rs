@@ -347,8 +347,8 @@ fn week_start(date: Date) -> Date {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dashboard {
     pub office: Option<crate::teams::Office>,
-    /// Repositories that crumble, and the days since anyone changed them.
-    pub dormant: Vec<(String, u64)>,
+    /// Repositories that crumble, how often the user merged there, and the days since anyone changed them.
+    pub dormant: Vec<(String, usize, u64)>,
     pub names: Names,
     pub groups: Groups,
     /// Every merge of the week and the month.
@@ -400,7 +400,7 @@ impl Dashboard {
                 let days = day.since(as_date(last)?).ok()?.get_days().try_into().ok()?;
                 ruins::AGES
                     .contains(&days)
-                    .then(|| (k.repo.to_string(), days))
+                    .then(|| (k.repo.to_string(), k.merges, days))
             });
         self.dormant = idle.take(MOST).collect();
         self

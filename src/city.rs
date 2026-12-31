@@ -104,7 +104,7 @@ impl City {
         Self::with_ruins(summary, &[], look)
     }
 
-    /// `idle` repositories, with their days since the last merge, only take lots that nobody else needs.
+    /// `idle` repositories, with all their merges and the days since the last change, only take lots that nobody else needs.
     pub fn with_ruins(summary: &Summary, idle: &[(RepoStat, u64)], look: Look) -> Self {
         let mut districts: [Vec<&RepoStat>; 4] = Default::default();
         for (i, repo) in summary.repos.iter().enumerate() {
@@ -166,14 +166,16 @@ impl City {
                 }
             }
         }
+        let most = idle.iter().map(|(repo, _)| repo.mrs).max().unwrap_or(0);
         for (repo, days) in idle {
             // Little stands in front of the outermost lot.
             let away = |i: &usize| (free[*i].1.0 - CENTER_X).abs();
             let best = (0..free.len()).max_by(|i, j| away(i).total_cmp(&away(j)));
             let Some(best) = best else { break };
             let (depth, (x, y)) = free.swap_remove(best);
-            let mut b = building(repo, look.daylight, x, y, half * 0.85, ruins::HEIGHT);
-            b.ruin = Some(Ruin::new(&b, *days, look.daylight));
+            let height = ruins::height(repo.mrs, most);
+            let mut b = building(repo, look.daylight, x, y, half * 0.85, height);
+            b.ruin = Some(Ruin::new(&b, height, *days, look.daylight));
             placed.push((depth, b));
         }
         let lots = free

@@ -3,7 +3,7 @@
 ## Unreleased
 
 - **Ghost town:** idle buildings now crumble: first a chipped edge, then more and more, until a shell is left after two months. After 90 days the lot is empty again.
-- **Ghost town:** only the five repositories where you merged the most are shown, among those that nobody changed for a week, on free lots at the edge of the city, and they are always smaller than active ones. Turn it on with `ghost_town`.
+- **Ghost town:** only the five repositories where you merged the most are shown, among those that nobody changed for a week, on free lots at the edge of the city, and the more you merged there, the taller they are. Turn it on with `ghost_town`.
 - **Building sizes:** repositories with few changed lines get a proper small building instead of a flat slab.
 
 ## 0.7.0 - 2026-12-31

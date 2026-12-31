@@ -6,8 +6,8 @@ use crate::city::{Building, LIGHT, NIGHT, Point, RGB, blend};
 
 /// Days without a merge until a building starts to crumble, and until its lot is empty again.
 pub const AGES: std::ops::RangeInclusive<u64> = 7..=90;
-/// How tall a building is when it starts to crumble. All others are taller.
-pub const HEIGHT: f64 = 30.0;
+/// How tall buildings are when they start to crumble.
+const HEIGHTS: std::ops::RangeInclusive<f64> = 18.0..=50.0;
 
 /// A building is made of `SIDE` × `SIDE` columns, up to `LEVELS` high.
 const SIDE: usize = 6;
@@ -28,6 +28,12 @@ pub struct Ruin {
     /// Back to front.
     pub pieces: Vec<Piece>,
     pub cracks: String,
+}
+
+/// The height of a building with so many merges, before it crumbles. The `most` that any ruin has make it the tallest.
+pub fn height(merges: usize, most: usize) -> f64 {
+    let size = (merges as f64).ln_1p() / (most.max(1) as f64).ln_1p();
+    HEIGHTS.start() + size.min(1.0) * (HEIGHTS.end() - HEIGHTS.start())
 }
 
 /// 0 for a building in good shape, 1 when only a shell is left.
@@ -103,15 +109,17 @@ fn outside(a: usize, b: usize) -> bool {
 }
 
 impl Ruin {
-    /// What is left of `b` after so many days.
-    pub fn new(b: &Building, days: u64, daylight: bool) -> Self {
+    /// What is left of `b`, which was `height` tall, after so many days.
+    pub fn new(b: &Building, height: f64, days: u64, daylight: bool) -> Self {
         let wear = wear(days);
         let n = SIDE as f64;
         let seed = b.stat.repo.bytes().fold(7_usize, |s, c| {
             s.wrapping_mul(31).wrapping_add(c.into()) & 0xffff_ffff
         });
-        let (unit, width) = (HEIGHT / LEVELS, b.half / n);
-        let ground = b.roof_y + HEIGHT;
+        let (unit, width) = (height / LEVELS, b.half / n);
+        let ground = b.roof_y + height;
+        // The same windows as other buildings have.
+        let rows = ((height - 8.0) / 11.0).max(1.0) as usize;
         let at = |a: f64, b_: f64, z: f64| {
             (
                 b.x + (a - b_) * width,
@@ -177,8 +185,9 @@ impl Ruin {
                 let fill = if right_side { &right } else { &inner_right };
                 pieces.add(fill, false, on_right(y, y + 1.0, next_right, z));
             }
-            for low in [2.8, 7.2] {
-                let high = low + 2.0;
+            for row in 0..rows {
+                let high = LEVELS - (7.0 + row as f64 * 11.0) / unit;
+                let low = high - 5.0 / unit;
                 if left_side && a % 3 == 1 && z >= high {
                     pieces.add(&window_left, false, on_left(x - 0.1, x + 1.1, low, high));
                 }
@@ -283,6 +292,14 @@ fn hex(color: [f64; 3]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn many_merges_leave_tall_ruins() {
+        let heights = [0, 2, 6, 20].map(|merges| height(merges, 20));
+        assert!(heights.is_sorted_by(|a, b| a < b), "{heights:?}");
+        assert_eq!((heights[0], heights[3]), (18.0, 50.0));
+        assert_eq!((height(0, 0), height(5, 5)), (18.0, 50.0));
+    }
 
     #[test]
     fn less_is_left_the_longer_nobody_merges() {

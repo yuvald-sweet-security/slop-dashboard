@@ -88,7 +88,7 @@ pub fn store(now: Timestamp) -> Store {
 
 fn idle(now: i64) -> impl Iterator<Item = Mr> {
     IDLE.iter()
-        .zip([4, 3, 2, 1])
+        .zip([40, 20, 6, 2])
         .flat_map(move |((repo, days), merges)| {
             (0..merges).map(move |i| Mr {
                 repo_id: (*repo).into(),

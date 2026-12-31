@@ -5,19 +5,21 @@ use crate::stats::RepoStat;
 /// Repositories without a merge in the period get a small building if they have open work, or a ruin if they are dormant.
 pub(super) fn city(d: &Dashboard, p: Period, open: &[Site], look: Look) -> City {
     let mut view = d.summary(p).clone();
-    let stat = |repo: &str| RepoStat {
+    let stat = |repo: &str, mrs| RepoStat {
         repo: repo.into(),
         color: d.groups.color(repo),
-        mrs: 0,
+        mrs,
         lines: 0,
     };
     for site in open {
         if view.repo(&site.repo).is_none() {
-            view.repos.push(stat(&site.repo));
+            view.repos.push(stat(&site.repo, 0));
         }
     }
-    let idle = d.dormant.iter().filter(|(r, _)| view.repo(r).is_none());
-    let idle: Vec<_> = idle.map(|(repo, days)| (stat(repo), *days)).collect();
+    let idle = d.dormant.iter().filter(|(r, ..)| view.repo(r).is_none());
+    let idle: Vec<_> = idle
+        .map(|(repo, merges, days)| (stat(repo, *merges), *days))
+        .collect();
     City::with_ruins(&view, &idle, look)
 }
 
@@ -53,7 +55,7 @@ fn stale_lots_leave_totals_alone() {
     }];
     let d =
         Dashboard::new(&history, None, &now, None).with_dormant(&history, None, &changed(&history));
-    assert_eq!(d.dormant[0].1, 10);
+    assert_eq!(d.dormant[0].2, 10);
     let look = Look::default();
     assert_eq!(city(&d, Period::Day, &[], look).buildings.len(), 1);
     // Two open MRs in one repository, and one in the dormant one.
@@ -96,13 +98,16 @@ fn only_the_five_with_the_most_merges_crumble() {
     let d =
         Dashboard::new(&history, None, &now, None).with_dormant(&history, None, &changed(&history));
     let expected = [
-        ("a/much", 60),
-        ("a/more", 8),
-        ("a/some", 45),
-        ("a/few", 70),
-        ("a/two", 50),
+        ("a/much", 9, 60),
+        ("a/more", 7, 8),
+        ("a/some", 5, 45),
+        ("a/few", 4, 70),
+        ("a/two", 2, 50),
     ];
-    assert_eq!(d.dormant, expected.map(|(r, days)| (r.to_string(), days)));
+    assert_eq!(
+        d.dormant,
+        expected.map(|(r, merges, days)| (r.to_string(), merges, days))
+    );
     let ruins = |p| {
         let city = city(&d, p, &[], Look::default());
         city.buildings.iter().filter(|b| b.ruin.is_some()).count()
@@ -118,7 +123,7 @@ fn only_the_five_with_the_most_merges_crumble() {
     let dormant = |groups| {
         let d = Dashboard::new(&history, None, &now, None);
         let d = d.with_dormant(&history, groups, &activity);
-        d.dormant.into_iter().map(|(r, _)| r).collect::<Vec<_>>()
+        d.dormant.into_iter().map(|(r, ..)| r).collect::<Vec<_>>()
     };
     assert_eq!(dormant(None), ["a/more", "a/few", "a/two", "a/once"]);
     assert!(dormant(Some(&["b".to_string()])).is_empty());
