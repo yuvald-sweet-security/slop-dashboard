@@ -159,6 +159,7 @@ fn to_mr(node: Node) -> Option<Mr> {
         added,
         deleted,
         author: node.author.map(|a| a.username),
+        commit: None,
     })
 }
 

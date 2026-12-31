@@ -62,15 +62,21 @@ fn task(reward: Reward, target: u64, forge: Forge) -> String {
     }
 }
 
-/// `mrs` are the user's own merges, sorted by time.
+/// `mrs` are the user's own merges and commits, sorted by time. Commits only count for goals about lines over time.
 pub fn goals(mrs: &[Mr], zone: &TimeZone, forge: Forge) -> Vec<Goal> {
-    let history = History::new(mrs, zone);
+    let merges: Vec<Mr> = mrs.iter().filter(|m| m.is_merge()).cloned().collect();
+    let (merges, changes) = (History::new(&merges, zone), History::new(mrs, zone));
     GOALS
         .map(|(name, reward, target)| Goal {
             id: name.into(),
             name,
             task: task(reward, target, forge),
-            value: history.best(reward),
+            value: match reward {
+                Reward::Giraffe | Reward::Flowers | Reward::Crown | Reward::Dragon => {
+                    changes.best(reward)
+                }
+                _ => merges.best(reward),
+            },
             target,
             skin: None,
             reward: Some(reward),
@@ -389,5 +395,28 @@ mod tests {
         assert_eq!(best(Reward::Flowers, &merges), 800);
         assert_eq!(best(Reward::Flowers, &merges[2..]), 0);
         assert_eq!(best(Reward::Crown, &merges), 1_000);
+    }
+
+    #[test]
+    fn commits_only_count_for_lines_over_time() {
+        let commit = |i: i64| Mr {
+            repo_id: i.to_string(),
+            merged_at: i,
+            added: 6_000,
+            commit: Some(i.to_string()),
+            ..Default::default()
+        };
+        let goals = goals(&[commit(0), commit(1)], &TimeZone::UTC, Forge::GitHub);
+        let counted: Vec<_> = goals
+            .iter()
+            .filter(|g| g.value > 0)
+            .map(|g| (g.reward.unwrap(), g.value))
+            .collect();
+        let expected = [
+            (Reward::Giraffe, 6_000),
+            (Reward::Crown, 12_000),
+            (Reward::Dragon, 12_000),
+        ];
+        assert_eq!(counted, expected);
     }
 }

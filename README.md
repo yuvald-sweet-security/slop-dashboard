@@ -204,6 +204,7 @@ To compare with and without, `slop-meter --mock` uses the same settings on made-
 
 - **MRs and PRs:** everything you authored that was merged, promotions included. The team and company cities count everyone's.
 - **Lines:** added plus deleted, without lockfiles, vendored, generated, snapshot and fixture files, or promotions from the default branch or `env/stg`. An MR or PR with a merge commit among its latest 100 commits counts as one without lines, because the merge brings in work from elsewhere.
+- **Direct commits (GitHub only):** your own commits that went to a default branch without a PR add their lines, but don't count as PRs. They have no window in the tower, and goals about merges ignore them. Merge commits and commits in forks don't count, and neither do direct commits in the team and company cities. The app reads each of these commits once.
 - **Building heights** are on a logarithmic scale.
 - **Weeks** start on Sunday.
 
@@ -218,6 +219,7 @@ To compare with and without, `slop-meter --mock` uses the same settings on made-
 |---|---|
 | `src/forge.rs` | what counts as a line, and what GitLab and GitHub share |
 | `src/gitlab.rs`, `src/github.rs` | the queries |
+| `src/commits.rs` | commits on GitHub without a PR |
 | `src/config.rs` | the config file |
 | `src/weather.rs`, `src/location.rs` | the weather, and where to take it from |
 | `src/setup.rs` | what to do when the tool is missing or not logged in |

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **GitHub:** commits that you push straight to a default branch now count as changed lines, but not as merged PRs. Your history is filled in by itself after the update.
+
 ## 0.8.0 - 2026-12-31
 
 - **Goals:** there are 20 new ones to reach once and for all, from three merges in one repository in a day to a million changed lines. Your history counts, so some may be reached right after the update.

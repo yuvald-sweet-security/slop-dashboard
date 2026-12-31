@@ -65,6 +65,7 @@ impl Dice {
             added: self.roll(size * 2) + 1,
             deleted: self.roll(size),
             author: Some(format!("builder{}", iid % 9)),
+            commit: None,
         }
     }
 }
@@ -99,6 +100,7 @@ fn idle(now: i64) -> impl Iterator<Item = Mr> {
                 added: 40,
                 deleted: 9,
                 author: Some("builder1".into()),
+                commit: None,
             })
         })
 }

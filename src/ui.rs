@@ -179,7 +179,7 @@ pub fn Page(
     let standings_enabled = extras.scope != Scope::Mine;
     let league = standings_enabled || profiles;
     // Nothing has arrived yet, so an empty city would be wrong.
-    let waiting = extras.loading && shown.mrs == 0;
+    let waiting = extras.loading && shown.repos.is_empty();
     let guide = problem
         .as_ref()
         .and_then(|p| Guide::new(p, forge, host.as_deref()));

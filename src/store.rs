@@ -1,5 +1,6 @@
 //! The merged MR history, kept in one JSON file.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,9 @@ pub struct Store {
     /// Every merge from `covered_from` up to `synced_to` is in `mrs` (Unix seconds).
     pub covered_from: Option<i64>,
     pub synced_to: Option<i64>,
+    /// Every commit that went straight to a default branch up to here is in `mrs`, if the forge tells.
+    #[serde(default)]
+    pub commits_synced_to: Option<i64>,
     /// When the last month was last read again to find repositories that moved.
     #[serde(default)]
     pub moves_checked: Option<i64>,
@@ -82,6 +86,18 @@ impl Store {
         }
     }
 
+    pub fn has_commit(&self, sha: &str) -> bool {
+        self.mrs.iter().any(|m| m.commit.as_deref() == Some(sha))
+    }
+
+    /// Drops commits since `time` that aren't in `listed`, because a rebase replaced them or a PR has them now.
+    pub fn keep_commits(&mut self, time: i64, listed: &HashSet<&str>) {
+        self.mrs.retain(|m| {
+            let commit = m.commit.as_deref();
+            m.merged_at < time || commit.is_none_or(|sha| listed.contains(sha))
+        });
+    }
+
     /// Drops merges from before `time`.
     pub fn forget_before(&mut self, time: i64) {
         self.mrs.retain(|m| m.merged_at >= time);
@@ -99,7 +115,7 @@ impl Store {
             match self
                 .mrs
                 .iter_mut()
-                .find(|m| m.iid == mr.iid && m.repo_id == mr.repo_id)
+                .find(|m| m.iid == mr.iid && m.repo_id == mr.repo_id && m.commit == mr.commit)
             {
                 Some(known) => *known = mr,
                 None => self.mrs.push(mr),

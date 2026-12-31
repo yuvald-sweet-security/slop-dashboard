@@ -6,6 +6,7 @@ pub mod career;
 pub mod changelog;
 pub mod cinema;
 pub mod city;
+pub mod commits;
 pub mod config;
 pub mod engine;
 pub mod feed;

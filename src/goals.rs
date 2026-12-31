@@ -45,7 +45,7 @@ impl Measure {
             Measure::Merges => summary.mrs as u64,
             Measure::Lines => summary.lines(),
             Measure::Deleted => summary.deleted,
-            Measure::Repos => summary.repos.len() as u64,
+            Measure::Repos => summary.repos.iter().filter(|r| r.mrs > 0).count() as u64,
         }
     }
 

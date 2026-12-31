@@ -34,7 +34,7 @@ pub struct Known<'a> {
 /// The ones with the most merges first.
 pub fn popular(mine: &[Mr]) -> Vec<Known<'_>> {
     let mut repos: HashMap<&str, Known> = HashMap::new();
-    for m in mine {
+    for m in mine.iter().filter(|m| m.is_merge()) {
         let known = repos.entry(&m.repo_id).or_insert(Known {
             id: &m.repo_id,
             repo: &m.repo,

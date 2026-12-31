@@ -39,7 +39,7 @@ pub(super) fn Cinema(
             if let Some(task) = timer.write().take() {
                 task.cancel();
             }
-            let (now, end) = (position(), d.mrs(period()).len());
+            let (now, end) = (position(), d.changes(period()).len());
             let pause = LENGTH_MS / end.clamp(1, MOST_STEPS) / speed();
             if playing() && now < end {
                 timer.set(Some(spawn(async move {
@@ -55,7 +55,7 @@ pub(super) fn Cinema(
     };
     let shown = period();
     let total = d.summary(shown);
-    let mrs = d.mrs(shown);
+    let mrs = d.changes(shown);
     let count = position().min(mrs.len());
     let ended = count == mrs.len();
     let periods = [
@@ -135,7 +135,7 @@ pub(super) fn Cinema(
                         }
                     }
                     if ended {
-                        p { "{full(mrs.len() as u64)} merges · {total.repos.len()} repositories · {full(total.lines())} lines" }
+                        p { "{full(total.mrs as u64)} merges · {total.repos.len()} repositories · {full(total.lines())} lines" }
                         if let Some(repo) = total.repos.first() {
                             p { "Most changed: {repo.repo}, {full(repo.lines)} lines" }
                         }

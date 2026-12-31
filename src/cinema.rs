@@ -63,9 +63,9 @@ fn block(x: usize, y: usize, w: usize, h: usize, color: usize) -> Block {
     Block { x, y, w, h, color }
 }
 
-/// The city after the first `count` merges of the period, back to front.
+/// The city after the first `count` changes of the period, back to front.
 pub fn frame(d: &Dashboard, period: Period, count: usize) -> Vec<Block> {
-    let all = d.mrs(period);
+    let all = d.changes(period);
     let mrs = &all[..count.min(all.len())];
     let total = d.summary(period);
     let last = mrs
@@ -98,7 +98,8 @@ pub fn frame(d: &Dashboard, period: Period, count: usize) -> Vec<Block> {
         |t| t.strftime("%b %d %H:%M").to_string(),
     );
     text(&mut out, 16, &format!("SLOP CITY   {date}"));
-    let sums = format!("{} merges  +{added}  -{deleted}", mrs.len());
+    let merges = mrs.iter().filter(|m| m.is_merge()).count();
+    let sums = format!("{merges} merges  +{added}  -{deleted}");
     text(&mut out, 235, &sums);
     out
 }
@@ -159,11 +160,11 @@ pub fn gif(d: &Dashboard, period: Period) -> Result<Vec<u8>, gif::EncodingError>
     let (width, height) = (WIDTH as u16, HEIGHT as u16);
     let mut gif = gif::Encoder::new(Vec::new(), width, height, PALETTE.as_flattened())?;
     gif.set_repeat(gif::Repeat::Infinite)?;
-    let merges = d.mrs(period).len();
-    let steps = merges.clamp(1, MOST_STEPS);
+    let changes = d.changes(period).len();
+    let steps = changes.clamp(1, MOST_STEPS);
     for step in 0..=steps {
         let mut pixels = vec![0; WIDTH * HEIGHT];
-        for b in frame(d, period, step * merges / steps) {
+        for b in frame(d, period, step * changes / steps) {
             for row in pixels.chunks_mut(WIDTH).skip(b.y).take(b.h) {
                 row[b.x..b.x + b.w].fill(b.color as u8);
             }

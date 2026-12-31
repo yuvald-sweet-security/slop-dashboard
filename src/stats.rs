@@ -27,9 +27,15 @@ pub struct Mr {
     /// The login of who opened it, if `Details` asks for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,
+    /// Set for a commit that went straight to the default branch. Its lines count, but it is no merge and has no `iid`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
 }
 
 impl Mr {
+    pub fn is_merge(&self) -> bool {
+        self.commit.is_none()
+    }
     pub fn lines(&self) -> u64 {
         self.added + self.deleted
     }
@@ -134,7 +140,7 @@ fn color_of(rank: usize) -> usize {
     if rank < OTHER { rank } else { rank + 1 }
 }
 
-/// The names that `name` gives to the repositories, by how often they were merged to.
+/// The names that `name` gives to the repositories, by how often they were changed.
 fn by_merges<'a>(mrs: &'a [Mr], name: impl Fn(&'a str) -> &'a str) -> Vec<&'a str> {
     let mut merges: HashMap<&str, usize> = HashMap::new();
     for mr in mrs {
@@ -192,10 +198,7 @@ pub struct Summary {
 
 impl Summary {
     pub(crate) fn new(mrs: &[Mr], groups: &Groups) -> Self {
-        let mut out = Summary {
-            mrs: mrs.len(),
-            ..Default::default()
-        };
+        let mut out = Summary::default();
         let mut repos: HashMap<&str, RepoStat> = HashMap::new();
         for mr in mrs {
             out.added += mr.added;
@@ -206,7 +209,9 @@ impl Summary {
                 mrs: 0,
                 lines: 0,
             });
-            repo.mrs += 1;
+            let merges = usize::from(mr.is_merge());
+            out.mrs += merges;
+            repo.mrs += merges;
             repo.lines += mr.lines();
         }
         out.repos = repos.into_values().collect();
@@ -365,6 +370,8 @@ pub struct Dashboard {
     pub groups: Groups,
     /// Every merge of the week and the month.
     mrs: Arc<[Mr]>,
+    /// The same with the commits in between.
+    changes: Arc<[Mr]>,
     /// When the day, week and month start.
     starts: [i64; 3],
     pub day: Summary,
@@ -432,8 +439,17 @@ impl Dashboard {
     }
 
     pub fn mrs(&self, period: Period) -> &[Mr] {
+        self.since(period, &self.mrs)
+    }
+
+    /// The merges, and the commits that went straight to a default branch.
+    pub fn changes(&self, period: Period) -> &[Mr] {
+        self.since(period, &self.changes)
+    }
+
+    fn since<'a>(&self, period: Period, mrs: &'a [Mr]) -> &'a [Mr] {
         let start = self.starts[period as usize];
-        &self.mrs[self.mrs.partition_point(|m| m.merged_at < start)..]
+        &mrs[mrs.partition_point(|m| m.merged_at < start)..]
     }
 
     fn build(
@@ -474,10 +490,12 @@ impl Dashboard {
                 .collect()
         };
 
+        let changes = slice(week(0).min(month(0)), day(-1));
         Dashboard {
             dormant: Vec::new(),
             office: None,
-            mrs: slice(week(0).min(month(0)), day(-1)).into(),
+            mrs: changes.iter().filter(|m| m.is_merge()).cloned().collect(),
+            changes: changes.into(),
             starts: [day(0), week(0), month(0)].map(start),
             day: sum(day(0), day(-1)),
             week: sum(week(0), week(-1)),
@@ -738,5 +756,21 @@ mod tests {
             [compact(9_999), compact(33_851), compact(20_000)],
             ["9,999", "33.9K", "20K"]
         );
+    }
+
+    #[test]
+    fn commits_add_lines_but_no_merges() {
+        let merge = mr("town/hall", "2026-12-22T09:00", 10);
+        let commit = Mr {
+            commit: Some("abc".into()),
+            ..mr("town/shed", "2026-12-22T10:00", 700)
+        };
+        let now = "2026-12-22T12:00[UTC]".parse().unwrap();
+        let d = Dashboard::new(&[merge.clone(), commit.clone()], None, &now, None);
+        assert_eq!((d.day.mrs, d.day.lines()), (1, 710));
+        let shed = d.day.repo("town/shed").unwrap();
+        assert_eq!((shed.mrs, shed.lines), (0, 700));
+        assert_eq!(d.mrs(Period::Day), std::slice::from_ref(&merge));
+        assert_eq!(d.changes(Period::Month), [merge, commit]);
     }
 }

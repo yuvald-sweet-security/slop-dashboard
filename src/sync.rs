@@ -1,5 +1,6 @@
 //! Keeps the store up to date without bursts of requests.
 
+use std::cmp::Reverse;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -8,7 +9,9 @@ use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
 
+use crate::commits::{self, Commit};
 use crate::forge::{Details, Forge, Page, Problem};
+use crate::stats::Mr;
 use crate::store::Store;
 
 const INTERVAL_SECS: i64 = 10 * 60;
@@ -26,6 +29,9 @@ const HISTORY: SignedDuration = SignedDuration::from_hours(400 * 24);
 const GROUP_HISTORY: SignedDuration = SignedDuration::from_hours(40 * 24);
 /// Pause between the pages of one sync.
 const PAGE_PAUSE: Duration = Duration::from_secs(3);
+/// How many commits to read between two saves, and at most in one sync.
+const COMMIT_BATCH: usize = 10;
+const MOST_COMMITS: usize = 60;
 /// Pause between history windows.
 const BACKFILL_SECS: i64 = 15;
 /// The thread's timer stops while the Mac sleeps, so due times are checked against the clock this often.
@@ -124,7 +130,16 @@ pub fn run(plan: Plan, path: PathBuf, refresh: Receiver<()>, publish: impl Fn(&S
                         forge.fetch_page(&host, group, after, before, cursor, plan.details)
                     })
                 };
-                step(&mut store, now, &plan, &fetch, &pause, &save)
+                let merges = step(&mut store, now, &plan, &fetch, &pause, &save)?;
+                if forge != Forge::GitHub || !plan.groups.is_empty() {
+                    return Ok(merges);
+                }
+                let list = |from, to| commits::list(from, to, &pause);
+                let commits = step_commits(&mut store, now, &list, &commits::read, &pause, &save)?;
+                Ok(match merges {
+                    Step::MoreHistory => merges,
+                    Step::UpToDate => commits,
+                })
             });
             failures = if result.is_ok() { 0 } else { failures + 1 };
             store.problem = result.as_ref().err().cloned();
@@ -219,6 +234,42 @@ fn step(
     })
 }
 
+/// Reads the commits that went straight to a default branch, the latest ones first.
+/// Each has to be read on its own, so known ones aren't read again.
+fn step_commits(
+    store: &mut Store,
+    now: Timestamp,
+    list: &dyn Fn(Timestamp, Timestamp) -> Result<Vec<Commit>, Problem>,
+    read: &dyn Fn(&Commit) -> Result<Option<Mr>, Problem>,
+    pause: &dyn Fn(),
+    save: &dyn Fn(&Store),
+) -> Result<Step, Problem> {
+    let from = match store.commits_synced_to {
+        Some(s) if now.as_second() - s < INTERVAL_SECS / 2 => return Ok(Step::UpToDate),
+        Some(s) => Timestamp::from_second(s).map_err(|e| e.to_string())? - OVERLAP,
+        None => now - HISTORY,
+    };
+    let mut listed = list(from, now)?;
+    listed.sort_by_key(|c| Reverse(c.time));
+    store.keep_commits(
+        from.as_second(),
+        &listed.iter().map(|c| c.sha.as_str()).collect(),
+    );
+    listed.retain(|c| !store.has_commit(&c.sha));
+    for batch in listed[..listed.len().min(MOST_COMMITS)].chunks(COMMIT_BATCH) {
+        for commit in batch {
+            store.merge(read(commit)?.into_iter().collect());
+        }
+        save(store);
+        pause();
+    }
+    if listed.len() > MOST_COMMITS {
+        return Ok(Step::MoreHistory);
+    }
+    store.commits_synced_to = Some(now.as_second());
+    Ok(Step::UpToDate)
+}
+
 fn fetch_range(
     store: &mut Store,
     from: Timestamp,
@@ -243,7 +294,6 @@ fn fetch_range(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stats::Mr;
     use std::cell::RefCell;
 
     const WINDOW: SignedDuration = SignedDuration::from_hours(30 * 24);
@@ -374,6 +424,51 @@ mod tests {
             store.covered_from,
             Some((later - GROUP_HISTORY).as_second())
         );
+    }
+
+    #[test]
+    fn commits_are_read_once_and_leave_with_a_rebase() {
+        let commit = |sha: &str, minutes: i64| Commit {
+            repo_id: "1".into(),
+            repo: "a/b".into(),
+            sha: sha.into(),
+            time: (now() - SignedDuration::from_mins(minutes)).as_second(),
+        };
+        let on_branch = RefCell::new(
+            (0..70)
+                .map(|i| commit(&i.to_string(), i))
+                .collect::<Vec<_>>(),
+        );
+        let read = RefCell::new(Vec::new());
+        let sync = |store: &mut Store, minutes: i64| {
+            let now = now() + SignedDuration::from_mins(minutes);
+            let list = |_, _| Ok(on_branch.borrow().clone());
+            let detail = |c: &Commit| {
+                read.borrow_mut().push(c.sha.clone());
+                Ok(Some(Mr {
+                    repo_id: c.repo_id.clone(),
+                    repo: c.repo.clone(),
+                    merged_at: c.time,
+                    commit: Some(c.sha.clone()),
+                    ..Default::default()
+                }))
+            };
+            step_commits(store, now, &list, &detail, &|| {}, &|_| {}).unwrap()
+        };
+        let mut store = Store::default();
+        store.merge(vec![mr(1)]);
+        assert_eq!(sync(&mut store, 0), Step::MoreHistory);
+        assert_eq!(read.borrow()[..2], ["0", "1"]);
+        assert_eq!(sync(&mut store, 1), Step::UpToDate);
+        assert_eq!((read.borrow().len(), store.mrs.len()), (70, 71));
+
+        on_branch.borrow_mut()[0] = commit("rebased", 0);
+        assert_eq!(sync(&mut store, 2), Step::UpToDate);
+        assert!(store.has_commit("0"), "it is too early to look again");
+        sync(&mut store, 20);
+        assert_eq!((read.borrow().len(), store.mrs.len()), (71, 71));
+        assert!(store.has_commit("rebased") && !store.has_commit("0"));
+        assert!(store.mrs.iter().any(Mr::is_merge));
     }
 
     #[test]

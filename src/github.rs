@@ -172,6 +172,7 @@ fn to_mr(node: Node) -> Mr {
         added,
         deleted,
         author: node.author.map(|a| a.login),
+        commit: None,
     }
 }
 
