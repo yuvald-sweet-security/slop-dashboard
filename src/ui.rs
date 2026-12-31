@@ -54,8 +54,8 @@ const BURSTS: [(u8, u8, &str, f32); 10] = [
     (30, 14, "#ff6f8f", 2.4),
 ];
 
-/// How far the new floors of a draft rise above a roof, for each unit of half its width.
-const FLOORS: f64 = 26.0 / 34.0;
+/// How far the new floor of a draft rises above a roof, for each unit of half its width.
+const FLOORS: f64 = 17.0 / 34.0;
 
 /// Whose merges to show.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

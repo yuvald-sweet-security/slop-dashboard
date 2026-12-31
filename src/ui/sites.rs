@@ -36,18 +36,18 @@ pub(super) fn crane(state: State) -> Element {
     }
 }
 
-/// The steel frame of new floors, on a roof that is 68 wide with its center on the origin. It is 43 high.
+/// The steel frame of a new floor, on a roof that is 68 wide with its center on the origin. It is 34 high.
 pub(super) fn floors() -> Element {
     rsx! {
         g { class: "floors",
             // Easier to point at than the thin lines.
-            path { fill: "transparent", d: "M-34 0V-26L0-43L34-13V0L0 17Z" }
-            path { stroke: "#c98a2e", stroke_width: "1.8", fill: "none", d: "M0-17V-43M-34-13L0-30L34-13M-17-21.5V-34.5" }
-            path { stroke: "#ffbe52", stroke_width: "2.4", fill: "none", d: "M-34 0V-26M0 17V-9M34 0V-13M-17 8.5V-17.5M17 8.5V-4.5M-34-13L0 4L34-13M-34-26L0-43M-34-26L0-9" }
-            path { stroke: "#ff905b", stroke_width: "3", d: "M0-9L22-20" }
+            path { fill: "transparent", d: "M-34 0V-17L0-34L34-12V0L0 17Z" }
+            path { stroke: "#c98a2e", stroke_width: "1.8", fill: "none", d: "M0-17V-34M-34-12L0-29L34-12M-17-8.5V-20.5M17-8.5V-20.5" }
+            path { stroke: "#ffbe52", stroke_width: "2.4", fill: "none", d: "M-34 0V-17M0 17V0M34 0V-12M-17 8.5V-3.5M17 8.5V-3.5M-34-12L0 5L34-12" }
+            path { stroke: "#ff905b", stroke_width: "3", d: "M-17-3.5L17-20.5" }
             g { class: "spark",
-                path { stroke: "#fff675", stroke_width: "1.8", d: "M0-16V-23M6-14L12-19M-6-14L-12-19" }
-                circle { cx: "0", cy: "-9", r: "3.2", fill: "#fff675" }
+                path { stroke: "#fff675", stroke_width: "1.8", d: "M-17-10V-17M-11-8L-5-13M-23-8L-29-13" }
+                circle { cx: "-17", cy: "-3.5", r: "3.2", fill: "#fff675" }
             }
         }
     }
@@ -72,8 +72,8 @@ pub(super) fn icon(state: State) -> Element {
             State::Draft => rsx! {
                 g { transform: "scale(1.4)",
                     path { fill: "#5d9bea", d: "M-15-5L0 2L15-5L0-12Z" }
-                    path { stroke: "#ffbe52", stroke_width: "1.8", fill: "none", d: "M-15-5V-17M0 2V-10M15-5V-11M-15-17L0-24M-15-17L0-10M0-12V-24M-15-11L0-4L15-11" }
-                    circle { cx: "0", cy: "-10", r: "2.8", fill: "#fff675" }
+                    path { stroke: "#ffbe52", stroke_width: "1.8", fill: "none", d: "M-15-5V-14M0 2V-7M15-5V-11M0-12V-21M-15-11L0-18L15-11L0-4Z" }
+                    circle { cx: "0", cy: "-4", r: "2.6", fill: "#fff675" }
                 }
             },
             State::Open | State::Running | State::Retrying => rsx! {
