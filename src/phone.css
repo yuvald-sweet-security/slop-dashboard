@@ -29,8 +29,8 @@ footer button{padding:12px;opacity:.75}
 .dialog:is(.join,.cinema,.teams){width:94vw}
 .top button{padding:8px;margin:-8px}
 .dialog :is(input,select){font-size:16px}
-.when .b{width:0;padding:0}
-.when .b i{display:none}
+:is(.when,.goals) .b{width:0;padding:0}
+:is(.when,.goals) .b i{display:none}
 .when td:first-child{white-space:nowrap}
 td,th{padding-left:8px}
 .person{grid-template-columns:1fr 1fr}

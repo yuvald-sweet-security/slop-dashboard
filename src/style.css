@@ -37,6 +37,9 @@ h1{font:500 clamp(17px,1.5cqw,26px)/1.3 var(--num)}
 .car,.beacon,.rain,.snow,.stars,.moon,.sun,.clouds,.mist,.flash,.burst{position:absolute;pointer-events:none}
 .car{left:0;top:0;width:1.9cqw;height:2px;margin:-1px 0 0 -.95cqw;border-radius:1px;background:#ffd894;transform:translate(var(--x1),var(--y1)) rotate(var(--a));opacity:0}
 .car.away{background:#ff6f8f}
+.ride{width:4.41cqw;height:4.41cqw;margin:-2.2cqw;border-radius:0;background:none!important;--a:0deg!important}
+.ride svg{display:block;width:100%;height:100%;overflow:visible}
+.worn,.garden{pointer-events:none}
 .beacon{width:.75cqw;height:.75cqw;margin:-.37cqw;border-radius:50%;background:#ff5470}
 .rain{inset:-160px 0 0;opacity:.24;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='160' stroke='%238d92b5' stroke-linecap='round'%3E%3Cpath d='M30 12l-2 14M108 70l-2 11M171 24l-2 16M236 98l-2 12M290 46l-2 14M66 122l-2 13M200 138l-2 10'/%3E%3C/svg%3E")}
 .rain.far{opacity:.13;background-size:230px 115px;inset:-115px 0 0}
@@ -111,7 +114,10 @@ h1{font:500 clamp(17px,1.5cqw,26px)/1.3 var(--num)}
 .goals tr{color:#c3c6de}
 .goals .reached{color:var(--ink)}
 .goals .reached .b i{background:#ffd894}
+.wardrobe{flex-wrap:wrap;align-items:center}
+.wardrobe small{display:block;font-size:11px}
 .goals button:disabled{opacity:.35;cursor:default}
+.goals .wardrobe button:disabled{opacity:.6}
 [data-skin] .building polygon{stroke-linejoin:round}
 [data-skin=Neon] .wall{fill:#0b0e1f}
 [data-skin=Neon] .roof{fill:#171b36}
@@ -147,6 +153,7 @@ h1{font:500 clamp(17px,1.5cqw,26px)/1.3 var(--num)}
 @keyframes fall-far{to{transform:translate3d(-8px,115px,0)}}
 .building{animation:rise .8s cubic-bezier(.2,.9,.2,1) backwards;transform-box:fill-box;transform-origin:bottom}
 @keyframes rise{from{transform:scaleY(.02);opacity:0}}
+.worn{animation:appear .5s .6s backwards}
 .plan,.warning,.signs .loading{animation:appear .8s .5s backwards}
 @keyframes appear{from{opacity:0}}
 .plan .line{stroke-dasharray:1;animation:draw 1.6s calc(.5s + var(--i)*.12s) ease-in-out backwards}
@@ -172,6 +179,8 @@ h1{font:500 clamp(17px,1.5cqw,26px)/1.3 var(--num)}
 .burst{animation:burst 3.6s cubic-bezier(.1,.7,.3,1) 3 backwards}
 @keyframes burst{0%{transform:translateY(60cqh) scale(.04);opacity:1}30%{transform:scale(.04);opacity:1;animation-timing-function:cubic-bezier(.1,.8,.3,1)}65%{opacity:1}to{transform:translateY(3cqh);opacity:0}}
 }
+
+@media (prefers-reduced-motion:reduce){.ride{opacity:1;transform:translate(var(--xp),var(--yp))}}
 
 main,footer{width:100%;max-width:1800px;margin:0 auto;padding:14px 30px 0}
 footer{padding:14px 22px 10px;text-align:right}

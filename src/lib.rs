@@ -2,6 +2,7 @@ pub mod activity;
 pub mod ads;
 #[cfg(feature = "desktop")]
 pub mod agent;
+pub mod career;
 pub mod changelog;
 pub mod cinema;
 pub mod city;
@@ -30,6 +31,7 @@ pub mod sync;
 pub mod teams;
 pub mod ui;
 pub mod update;
+pub mod wardrobe;
 pub mod weather;
 #[cfg(feature = "desktop")]
 pub mod window;

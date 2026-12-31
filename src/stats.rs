@@ -351,7 +351,7 @@ impl Names {
     }
 }
 
-fn week_start(date: Date) -> Date {
+pub fn week_start(date: Date) -> Date {
     date.saturating_sub(i64::from(date.weekday().to_sunday_zero_offset()).days())
 }
 

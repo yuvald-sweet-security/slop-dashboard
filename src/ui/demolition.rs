@@ -9,7 +9,7 @@ pub(super) fn sites(open: &[Site]) -> HashMap<&str, &Site> {
     sites
 }
 
-pub(super) fn rig() -> Element {
+pub(super) fn rig(ball: Option<crate::wardrobe::Reward>) -> Element {
     rsx! {
         path { d:"M0-35H49V37H0Z",fill:"transparent" }
         path { d:"M0 6h7M0 21h7",stroke:"#b2783b",stroke_width:"3" }
@@ -23,10 +23,12 @@ pub(super) fn rig() -> Element {
         g {transform:"translate(37 -34)",
             g {class:"pendulum",
                 path {d:"M0 0v48",stroke:"#c0cbe6",stroke_width:"1.4"}
+                if let Some(ball) = ball { {wardrobe::ball(ball)} } else {
                 circle {cy:"47",r:"2",stroke:"#a7b0c3",fill:"none"}
                 circle {cy:"56",r:"8.5",fill:"#27334f",stroke:"#090e24"}
                 circle {cx:"2",cy:"54",r:"5",fill:"#4e6288"}
                 path {d:"M6 55q-1-5-6-5",fill:"none",stroke:"#ccd9eb",stroke_width:"1.2"}
+                }
             }
         }
         g {transform:"translate(0 12)",

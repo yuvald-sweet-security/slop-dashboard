@@ -102,7 +102,7 @@ slop-meter --date 2026-12-21
 - **Weeks and months:** click one to see its whole city, and again to go back.
 - **Open work:** your open MRs or PRs stand on the roofs, and in a list below the city: a new floor is a draft, cranes are open, a light means that checks are running, and flames that they failed. A fire truck comes when they pass again. A repository with open work has a building even without a merge. It only appears in your own city, not on past dates. The app asks for your 30 most recently updated open MRs or PRs every two minutes while the window is open, and saves nothing.
 - **Demolition crew:** a wrecking ball swings on a building whose open MR or PR has at least 250 net deletions, until it is merged or closed. Click it to open the MR or PR.
-- **Goals:** daily and monthly ones, behind the trophy button. Reaching one sets off fireworks, and monthly goals unlock building skins for good.
+- **Goals:** daily, monthly and lasting ones, behind the trophy button. Reaching one sets off fireworks. Monthly goals unlock building skins. The 20 lasting goals count your last 400 days, are reached once and for all, and unlock hats and scarves for the buildings, other cranes, wrecking balls and cars, something for the top of the tower, and plants for empty lots. Choose what to wear below the goals: one of each kind. Roofs with open work or a person on them stay without a hat.
 - **Cinema:** replay the day, week or month merge by merge, behind the play button, and save it as a GIF in your home folder. The GIF has dates and totals, but no names of repositories or people.
 - **Day and night:** the sky follows your clock: dawn from 5:00, day from 7:00, dusk from 17:00, night from 19:00.
 
@@ -225,7 +225,8 @@ To compare with and without, `slop-meter --mock` uses the same settings on made-
 | `src/sync.rs` | when to fetch |
 | `src/sites.rs` | open MRs and PRs |
 | `src/league.rs` | the standings |
-| `src/goals.rs` | achievements and skins |
+| `src/goals.rs`, `src/career.rs` | daily and monthly goals with their skins, and lasting ones |
+| `src/wardrobe.rs`, `src/ui/wardrobe.rs` | what the lasting goals unlock, and how it looks |
 | `src/stats.rs` | days, weeks and months |
 | `src/cinema.rs` | the replay and the GIF |
 | `src/city.rs`, `src/ui.rs`, `src/ui/`, `src/style.css`, `src/idle.js` | the page |

@@ -12,6 +12,7 @@ mod plane;
 mod plans;
 mod profiles;
 mod sites;
+mod wardrobe;
 mod wars;
 
 use std::collections::HashMap;
@@ -29,6 +30,7 @@ use crate::setup::{Guide, Step};
 use crate::sites::{Site, State};
 use crate::stats::{Dashboard, Groups, Mr, Period, Row, Slice, Summary, full};
 use crate::update;
+use crate::wardrobe::{Kind, Outfit, Reward};
 use crate::weather::{Daytime, Weather};
 
 pub use cinema::OnGif;
@@ -115,6 +117,7 @@ pub struct Extras {
     pub known_groups: Option<Vec<String>>,
     pub goals: Goals,
     pub skin: Skin,
+    pub outfit: Outfit,
     /// Goals that were just reached.
     pub party: Vec<&'static str>,
 }
@@ -144,6 +147,9 @@ pub fn Page(
     #[props(default)]
     onjoin: EventHandler<(Scope, Vec<String>)>,
     #[props(default)] onskin: EventHandler<Skin>,
+    /// Without a reward, that kind comes off.
+    #[props(default)]
+    onwear: EventHandler<(Kind, Option<Reward>)>,
     /// The period to show first.
     #[props(default)]
     start: Period,
@@ -195,7 +201,7 @@ pub fn Page(
                     div { key: "{i}", class: "burst", style: "left:{x}%;top:{y}%;color:{color};animation-delay:{delay}s" }
                 }
             }
-            Scene { dashboard, period, waiting, show_hq:extras.company_hq,wars,hall,onfloor:move |f|match f{
+            Scene { outfit: extras.outfit.clone(), dashboard, period, waiting, show_hq:extras.company_hq,wars,hall,onfloor:move |f|match f{
                     hq::Floor::Wars=>war_open.set(true),hq::Floor::Hall=>hall_open.set(true),hq::Floor::Team(i)=>editing.set(Some(Some(i)))}, league, onperson: move |name| standings.set(Some(Some(name))), sites: work.as_ref().map(|w| w.sites.clone()).unwrap_or_default(), daylight: extras.daytime == Daytime::Day, crowd: extras.scope != Scope::Mine, forge, onopen }
             if weather == Weather::Fog {
                 div { class: "mist" }
@@ -320,7 +326,7 @@ pub fn Page(
             Numbers { dashboard, forge, onclose: move |_| table.set(false) }
         }
         if goals_open() {
-            GoalList { goals: extras.goals, skin: extras.skin, onskin, onclose: move |_| goals_open.set(false) }
+            GoalList { goals: extras.goals, skin: extras.skin, onskin, outfit: extras.outfit, onwear, onclose: move |_| goals_open.set(false) }
         }
         if let Some(scope) = joining() {
             join::Join { key: "{scope.name()}", scope, current: scope.groups(&extras.crowd).to_vec(), known: extras.known_groups, forge,
@@ -507,6 +513,7 @@ fn Marker(
 /// `crowd` means that it shows the merges of more than one person.
 #[component]
 fn Scene(
+    outfit: Outfit,
     dashboard: ReadSignal<Dashboard>,
     period: ReadSignal<Period>,
     waiting: bool,
@@ -549,6 +556,7 @@ fn Scene(
     } else {
         Default::default()
     };
+    let hat = outfit.worn(Kind::Hat);
     // How far up names move, to stay clear of what is on the roof.
     let rise = |b: &Building| match (
         site_of(&b.stat.repo),
@@ -558,7 +566,9 @@ fn Scene(
         (Some(site), _) if site.state.has_crane() => 24.0,
         (Some(_), _) => 32.0,
         (None, true) => 18.0,
-        (None, false) => 0.0,
+        (None, false) => hat
+            .filter(|_| b.ruin.is_none())
+            .map_or(0.0, |hat| b.half * wardrobe::hat_rise(hat)),
     };
     let (left, top, width, bottom) = (Tower::X, Tower::TOP, Tower::WIDTH, Tower::BOTTOM);
     rsx! {
@@ -570,10 +580,19 @@ fn Scene(
                 }
             }
             for (i , car) in land.cars.iter().enumerate() {
-                div { key: "{i}", class: if i % 4 < 2 { "car" } else { "car away" }, style: car_style(car) }
+                if let Some(ride) = outfit.worn(Kind::Car) {
+                    div { key: "{i}", class: "car ride", style: "{car_style(car)};{wardrobe::parked(car)}",
+                        svg { view_box: "-30 -30 60 60", {wardrobe::car(ride, i, land.tile)} }
+                    }
+                } else {
+                    div { key: "{i}", class: if i % 4 < 2 { "car" } else { "car away" }, style: car_style(car) }
+                }
             }
             svg { view_box: "0 0 {W} {H}", role: "img", "aria-label": "Repositories and {merged(forge, 0)} {when}.",
                 onmouseleave: move |_| tip.set(None),
+                if let Some(garden) = outfit.worn(Kind::Lot) {
+                    {wardrobe::garden(garden, &land.yards, land.tile)}
+                }
                 if let Some(plans) = &plans {
                     for (i , b) in plans.buildings.iter().enumerate() {
                         {plans::building(i, b)}
@@ -605,10 +624,17 @@ fn Scene(
                                 path { d: "{b.lit}", fill: "#ffd894" }
                             }
                         }
+                        if let Some(scarf) = outfit.worn(Kind::Scarf).filter(|_| b.ruin.is_none()) {
+                            g { class: "worn", transform: "translate({b.x:.1} {b.roof_y + b.half / 2.0:.1}) scale({b.half / 34.0:.3})", {wardrobe::scarf(scarf)} }
+                        }
+                        // Whatever happens on the roof needs the room.
+                        if let Some(hat) = hat.filter(|_| b.ruin.is_none() && site_of(&b.stat.repo).is_none() && !people.contains_key(b.stat.repo.as_str())) {
+                            g { class: "worn", transform: "translate({b.x:.1} {b.roof_y + b.half / 2.0:.1}) scale({b.half / 34.0:.3})", {wardrobe::hat(hat)} }
+                        }
                         if let Some(site) = rigs.get(b.stat.repo.as_str()) {
                             g { transform:"translate({b.x - b.half} {b.roof_y + b.half / 2.0}) scale(-1 1)", class:"rig", onclick:{let path=site.path(forge);move |_|onopen.call(path.clone())},
                                 title {"{site.name()} · {site.net_deleted} net deletions"}
-                                {demolition::rig()}
+                                {demolition::rig(outfit.worn(Kind::Ball))}
                             }
                         }
                         if let Some(site) = site_of(&b.stat.repo).filter(|s| s.state == State::Draft) {
@@ -618,7 +644,7 @@ fn Scene(
                         }
                         if let Some(site) = site_of(&b.stat.repo).filter(|s| s.state.has_crane()) {
                             g { transform: "translate({b.x + b.half:.1} {b.roof_y + b.half / 2.0:.1})",
-                                Marker { site: site.clone(), forge, at: (b.x + b.half - 10.0, b.roof_y + b.half / 2.0 - 42.0), tip, onopen, {sites::crane(site.state)} }
+                                Marker { site: site.clone(), forge, at: (b.x + b.half - 10.0, b.roof_y + b.half / 2.0 - 42.0), tip, onopen, if let Some(animal) = outfit.worn(Kind::Crane) { {wardrobe::crane(animal, site.state)} } else { {sites::crane(site.state)} } }
                             }
                         }
                         if let Some(site) = site_of(&b.stat.repo).filter(|s| matches!(s.state, State::Failed | State::Fixed)) {
@@ -653,6 +679,9 @@ fn Scene(
                 rect { x: "{left + width / 2.0 - 3.0}", y: "{top - 92.0}", width: "6", height: "36", rx: "2", class: "top3", fill: "#39427a" }
                 rect { x: "{left + 74.0}", y: "{top - 58.0}", width: "{width - 148.0}", height: "70", rx: "6", class: "top2", fill: "#1c2347" }
                 rect { x: "{left + 34.0}", y: "{top - 26.0}", width: "{width - 68.0}", height: "40", rx: "6", class: "top1", fill: "#232b56" }
+                if let Some(reward) = outfit.worn(Kind::Tower) {
+                    g { class: "worn", transform: "translate({left + width / 2.0} {top - 57.0})", {wardrobe::tower(reward)} }
+                }
                 path { d: "M{left},{bottom}V{top + 8.0}q0,-8 8,-8h{width - 16.0}q8,0 8,8V{bottom}z", class: "front", fill: "#2a3366" }
                 path { d: "M{left + width - 14.0},{bottom}V{top}h6q8,0 8,8V{bottom}z", class: "side", fill: "#202850" }
                 path { d: "M{left + width / 2.0 - 20.0},{bottom}v-10a20,20 0 0 1 40,0v10z", fill: "#ffd894" }
@@ -678,7 +707,7 @@ fn Scene(
             }
             }
             }
-            if !show_hq || d.office.is_none(){div { class: "beacon", style: "left:{(left + width / 2.0) / W * 100.0:.2}%;top:{(top - 94.0) / H * 100.0:.2}%" }
+            if (!show_hq || d.office.is_none()) && outfit.worn(Kind::Tower) != Some(Reward::Dragon) {div { class: "beacon", style: "left:{(left + width / 2.0) / W * 100.0:.2}%;top:{(top - 94.0) / H * 100.0:.2}%" }
             }
             if let Some(Tip { x, y, text }) = tip() {
                 p { class: "tip", style: "left:{x / W * 100.0:.2}%;top:{y / H * 100.0:.2}%", "{text}" }
@@ -750,11 +779,13 @@ fn GoalList(
     goals: Goals,
     skin: Skin,
     onskin: EventHandler<Skin>,
+    outfit: Outfit,
+    onwear: EventHandler<(Kind, Option<Reward>)>,
     onclose: EventHandler<()>,
 ) -> Element {
     let row = |goal: &Goal| {
         let share = (goal.value as f64 / goal.target as f64).min(1.0) * 100.0;
-        let unlocks = goal.skin.map(Skin::name);
+        let unlocks = goal.skin.map(Skin::name).or(goal.reward.map(Reward::name));
         rsx! {
             tr { key: "{goal.id}", class: if goal.reached() { "reached" },
                 td { "{goal.name}" }
@@ -784,12 +815,15 @@ fn GoalList(
                 table { tbody { {goals.day.iter().map(row)} } }
                 h2 { class: "next", "This month" }
                 table { tbody { {goals.month.iter().map(row)} } }
+                h2 { class: "next", "Once and for all" }
+                table { tbody { {goals.career.iter().map(row)} } }
                 h2 { class: "next", "Building skin" }
                 div { class: "tabs",
                     for (s , unlocked) in skins {
                         button { key: "{s.name()}", disabled: !unlocked, "aria-pressed": pressed(s == skin), onclick: move |_| onskin.call(s), {s.name()} }
                     }
                 }
+                wardrobe::Picker { career: goals.career, outfit, onwear }
             }
         }
     }
@@ -982,6 +1016,7 @@ mod tests {
             known_groups: None,
             goals: Goals::new(&d, now.date(), Forge::GitLab),
             skin: Skin::Gold,
+            outfit: Outfit::default(),
             party: vec!["Slop cannon"],
         };
         let on = render_with(Forge::GitLab, d, None, extras);

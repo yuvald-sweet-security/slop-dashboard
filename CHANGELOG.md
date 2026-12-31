@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Goals:** there are 20 new ones to reach once and for all, from three merges in one repository in a day to a million changed lines. Your history counts, so some may be reached right after the update.
+- **Rewards:** the new goals unlock hats, scarves, cranes, wrecking balls, cars, tower tops and plants for empty lots. Pick one of each kind behind the trophy button; until then, the city looks as before.
 - **On your phone:** start the app with `--serve --lan` and scan the QR code to open the city in your phone's browser. With `--headless` it also runs on a server without a screen.
 - **Ghost town:** idle buildings now crumble: first a chipped edge, then more and more, until a shell is left after two months. After 90 days the lot is empty again.
 - **Ghost town:** only the five repositories where you merged the most are shown, among those that nobody changed for a week, on free lots at the edge of the city, and the more you merged there, the taller they are. Turn it on with `ghost_town`.

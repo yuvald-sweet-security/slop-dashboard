@@ -92,6 +92,10 @@ pub struct Car {
 pub struct City {
     pub ground: String,
     pub lots: Vec<String>,
+    /// The centers of the same lots.
+    pub yards: Vec<Point>,
+    /// Half the width of a lot with its margin.
+    pub tile: f64,
     /// Back to front.
     pub buildings: Vec<Building>,
     pub cars: Vec<Car>,
@@ -178,6 +182,8 @@ impl City {
             b.ruin = Some(Ruin::new(&b, height, *days, look.daylight));
             placed.push((depth, b));
         }
+        free.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let yards = free.iter().map(|f| f.1).collect();
         let lots = free
             .into_iter()
             .map(|(_, (x, y))| {
@@ -221,6 +227,8 @@ impl City {
                 at(-reach, reach),
             ]),
             lots,
+            yards,
+            tile,
             hidden: districts
                 .iter()
                 .map(|r| r.len().saturating_sub(side * side))

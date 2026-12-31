@@ -17,6 +17,7 @@ use crate::goals::{Goals, Progress};
 use crate::names::{self, Names};
 use crate::stats::{Dashboard, Period};
 use crate::ui::{Extras, OnGif, Page, Scope, Work};
+use crate::wardrobe::{Kind, Reward};
 use crate::weather::Daytime;
 use crate::{mock, sites};
 
@@ -306,7 +307,11 @@ pub fn page(shell: Shell) -> Element {
     let goals = use_memo(move || {
         let (store, now) = (store.read(), now.read());
         let mine = Dashboard::new(&store.mrs, store.covered_from, &now, None);
-        Goals::new(&mine, now.date(), input.forge)
+        Goals::new(&mine, now.date(), input.forge).with_career(
+            &store.mrs,
+            now.time_zone(),
+            input.forge,
+        )
     });
     use_effect(move || {
         let (goals, Some(mut latest)) = (goals.read(), progress()) else {
@@ -368,8 +373,16 @@ pub fn page(shell: Shell) -> Element {
             crowd: crowd(),
             known_groups: known_groups(),
             scope: scope(),
-            goals: goals(),
+            goals: match &*progress.read() {
+                Some(progress) => goals().remembering(progress),
+                None => goals(),
+            },
             skin: progress.read().as_ref().map(|p| p.skin).unwrap_or_default(),
+            outfit: progress
+                .read()
+                .as_ref()
+                .map(|p| p.outfit.clone())
+                .unwrap_or_default(),
             party: party(),
         }
     });
@@ -415,6 +428,15 @@ pub fn page(shell: Shell) -> Element {
             onskin: move |skin| {
                 let mut latest = progress().unwrap_or_default();
                 latest.skin = skin;
+                save(&latest, tell);
+                progress.set(Some(latest));
+            },
+            onwear: move |(kind, reward): (Kind, Option<Reward>)| {
+                let mut latest = progress().unwrap_or_default();
+                match reward {
+                    Some(reward) => latest.outfit.wear(reward),
+                    None => latest.outfit.take_off(kind),
+                }
                 save(&latest, tell);
                 progress.set(Some(latest));
             },

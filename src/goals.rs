@@ -1,10 +1,12 @@
-//! Daily achievements, monthly goals, and the building skins that the monthly ones unlock.
+//! Daily achievements, monthly goals that unlock building skins, and goals for good that unlock other rewards.
 
 use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 
 use crate::forge::Forge;
-use crate::stats::{Dashboard, Summary, full};
+use crate::stats::{Dashboard, Mr, Summary, full};
+use crate::wardrobe::{Outfit, Reward};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -76,7 +78,7 @@ const MONTHLY: [(&str, Measure, u64, Skin); 4] = [
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Goal {
-    /// Different for every day or month.
+    /// Different for every day or month, unless it is reached for good.
     pub id: String,
     pub name: &'static str,
     pub task: String,
@@ -84,6 +86,7 @@ pub struct Goal {
     pub target: u64,
     /// What it unlocks.
     pub skin: Option<Skin>,
+    pub reward: Option<Reward>,
 }
 
 impl Goal {
@@ -96,6 +99,8 @@ impl Goal {
 pub struct Goals {
     pub day: Vec<Goal>,
     pub month: Vec<Goal>,
+    /// Reached once and for all.
+    pub career: Vec<Goal>,
     /// Skins whose goal was reached in any month of the history.
     pub unlocked: Vec<Skin>,
 }
@@ -110,6 +115,7 @@ impl Goals {
             value: measure.of(summary),
             target,
             skin,
+            reward: None,
         };
         Goals {
             day: DAILY
@@ -130,6 +136,7 @@ impl Goals {
                     goal(id, name, measure, target, &mine.month, Some(skin))
                 })
                 .into(),
+            career: Vec::new(),
             unlocked: MONTHLY
                 .iter()
                 .filter(|(_, measure, target, _)| {
@@ -142,8 +149,25 @@ impl Goals {
         }
     }
 
-    fn reached(&self) -> impl Iterator<Item = &Goal> {
-        self.day.iter().chain(&self.month).filter(|g| g.reached())
+    /// `mrs` are all of the user's own merges, sorted by time.
+    pub fn with_career(mut self, mrs: &[Mr], zone: &TimeZone, forge: Forge) -> Self {
+        self.career = crate::career::goals(mrs, zone, forge);
+        self
+    }
+
+    /// Goals for good stay reached when the merges that counted are no longer in the history.
+    pub fn remembering(mut self, progress: &Progress) -> Self {
+        for goal in &mut self.career {
+            if progress.earned.contains(&goal.id) {
+                goal.value = goal.value.max(goal.target);
+            }
+        }
+        self
+    }
+
+    pub fn has(&self, reward: Reward) -> bool {
+        let mut career = self.career.iter();
+        career.any(|g| g.reward == Some(reward) && g.reached())
     }
 }
 
@@ -152,20 +176,29 @@ impl Goals {
 #[serde(default)]
 pub struct Progress {
     pub skin: Skin,
-    /// The goals that already had their fireworks.
+    pub outfit: Outfit,
+    /// The goals of the day and month that already had their fireworks.
     celebrated: Vec<String>,
+    /// The goals that were reached for good.
+    earned: Vec<String>,
 }
 
 impl Progress {
     /// The names of goals reached since the last call.
     pub fn celebrate(&mut self, goals: &Goals) -> Vec<&'static str> {
-        let new: Vec<_> = goals
-            .reached()
+        let recent = || goals.day.iter().chain(&goals.month).filter(|g| g.reached());
+        let mut new: Vec<_> = recent()
             .filter(|g| !self.celebrated.contains(&g.id))
             .map(|g| g.name)
             .collect();
         if !new.is_empty() {
-            self.celebrated = goals.reached().map(|g| g.id.clone()).collect();
+            self.celebrated = recent().map(|g| g.id.clone()).collect();
+        }
+        for goal in goals.career.iter().filter(|g| g.reached()) {
+            if !self.earned.contains(&goal.id) {
+                self.earned.push(goal.id.clone());
+                new.push(goal.name);
+            }
         }
         new
     }
@@ -174,7 +207,6 @@ impl Progress {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stats::Mr;
     use jiff::Zoned;
 
     fn goals(mrs: &[(&str, u64)], now: &str) -> Goals {
@@ -217,6 +249,39 @@ mod tests {
         let goals = goals(&mrs, "2026-12-22T10:00");
         assert_eq!(goals.unlocked, [Skin::Glass]);
         assert!(!goals.month.iter().any(Goal::reached));
+    }
+
+    #[test]
+    fn a_goal_for_good_outlives_the_merges_that_counted() {
+        let mr = |hour: i64| Mr {
+            merged_at: 1_798_700_000 + hour * 3_600,
+            added: 1,
+            ..Default::default()
+        };
+        let career = |mrs: &[Mr]| {
+            let none = goals(&[], "2026-12-22T10:00");
+            none.with_career(mrs, &TimeZone::UTC, Forge::GitLab)
+        };
+        let mut progress = Progress::default();
+        assert_eq!(progress.celebrate(&career(&[mr(0)])), ["Hole in one"]);
+        assert!(progress.celebrate(&career(&[mr(0), mr(1)])).is_empty());
+        let saved = serde_json::to_string(&progress).unwrap();
+        let mut progress: Progress = serde_json::from_str(&saved).unwrap();
+        let later = career(&[]);
+        assert!(!later.has(Reward::GolfFlag));
+        let later = later.remembering(&progress);
+        assert!(later.has(Reward::GolfFlag) && !later.has(Reward::Dragon));
+        assert!(progress.celebrate(&later).is_empty());
+    }
+
+    #[test]
+    fn progress_of_older_versions_keeps_its_skin_and_fireworks() {
+        let saved = r#"{"skin":"neon","celebrated":["2026-12-22 First brick"]}"#;
+        let mut progress: Progress = serde_json::from_str(saved).unwrap();
+        assert_eq!(progress.skin, Skin::Neon);
+        assert_eq!(progress.outfit, Outfit::default());
+        let today = goals(&[("2026-12-22T08:00:00", 5)], "2026-12-22T10:00");
+        assert!(progress.celebrate(&today).is_empty());
     }
 
     #[test]
