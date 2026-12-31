@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.1 - 2026-12-31
 
 - **GitHub:** commits that you push straight to a default branch now count as changed lines, but not as merged PRs. Your history is filled in by itself after the update.
 
