@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 - 2026-12-31
 
 - **Goals:** there are 20 new ones to reach once and for all, from three merges in one repository in a day to a million changed lines. Your history counts, so some may be reached right after the update.
 - **Rewards:** the new goals unlock hats, scarves, cranes, wrecking balls, cars, tower tops and plants for empty lots. Pick one of each kind behind the trophy button; until then, the city looks as before.

@@ -1,6 +1,6 @@
 [package]
 name = "slop-meter"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 description = "A menu bar app that shows how much slop you merged today"
 license = "MIT"
