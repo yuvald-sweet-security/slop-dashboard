@@ -24,10 +24,7 @@ pub struct Config {
 #[serde(default, deny_unknown_fields)]
 pub struct Experiments {
     pub ghost_town: bool,
-    /// Shows who merged what in the team and the company.
-    pub league: bool,
     pub developer_profiles: bool,
-    pub hall_of_fame: bool,
     pub district_wars: bool,
     pub team_management: bool,
     pub company_hq: bool,
@@ -50,6 +47,10 @@ pub struct Experiments {
     #[serde(skip_serializing)]
     pub demolition_crew: IgnoredAny,
     #[serde(skip_serializing)]
+    pub hall_of_fame: IgnoredAny,
+    #[serde(skip_serializing)]
+    pub league: IgnoredAny,
+    #[serde(skip_serializing)]
     pub living_city: IgnoredAny,
 }
 
@@ -62,7 +63,7 @@ pub struct Crowd {
 }
 
 impl Crowd {
-    /// Everything to fetch, without groups inside other listed ones.
+    /// Everything to fetch, without groups inside other listed ones. The team's come first.
     pub fn groups(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         let mut all: Vec<&String> = self.team.iter().chain(&self.company).collect();
@@ -72,6 +73,7 @@ impl Crowd {
                 out.push(group.clone());
             }
         }
+        out.sort_by_key(|g| !self.team.iter().any(|t| within(t, std::slice::from_ref(g))));
         out
     }
 
@@ -142,7 +144,7 @@ mod tests {
     fn settings_from_older_versions_do_nothing() {
         for flag in [true, false] {
             let text = format!(
-                "[experiments]\nachievements = {flag}\nai_factories = {flag}\ncinema = {flag}\nclickable_periods = {flag}\nday_and_night = {flag}\ndemolition_crew = {flag}\nliving_city = {flag}"
+                "[experiments]\nachievements = {flag}\nai_factories = {flag}\ncinema = {flag}\nclickable_periods = {flag}\nday_and_night = {flag}\ndemolition_crew = {flag}\nhall_of_fame = {flag}\nleague = {flag}\nliving_city = {flag}"
             );
             let config: Config = toml::from_str(&text).unwrap();
             assert_eq!(config, Config::default());
@@ -192,9 +194,7 @@ mod tests {
         let on = |e: &Experiments| {
             [
                 (e.ghost_town, "ghost_town"),
-                (e.league, "league"),
                 (e.developer_profiles, "developer_profiles"),
-                (e.hall_of_fame, "hall_of_fame"),
                 (e.district_wars, "district_wars"),
             ]
             .into_iter()
@@ -203,12 +203,12 @@ mod tests {
         };
         let default = Experiments::default();
         assert!(on(&default).is_empty());
-        let enabled = parse("[experiments]\nhall_of_fame = true").unwrap();
-        assert_eq!(on(&enabled), ["hall_of_fame"]);
+        let enabled = parse("[experiments]\nghost_town = true").unwrap();
+        assert_eq!(on(&enabled), ["ghost_town"]);
         let wire = serde_json::to_string(&enabled).unwrap();
         assert_eq!(serde_json::from_str::<Experiments>(&wire).unwrap(), enabled);
-        let mixed = parse("[experiments]\nghost_town = false\nleague = true").unwrap();
-        assert_eq!(on(&mixed), ["league"]);
+        let mixed = parse("[experiments]\nghost_town = false\ndistrict_wars = true").unwrap();
+        assert_eq!(on(&mixed), ["district_wars"]);
         assert!(parse("[experiments]\nfireworks = true").is_err());
     }
 
@@ -267,7 +267,7 @@ mod tests {
             "team = [\"mill\"]\n"
         );
 
-        let text = "# Mine\ncity = \"London\" # rainy\n\n[experiments]\n# Fun\nleague = true\nteam = [\"mill\"]\ncompany = [\"town\"]\n";
+        let text = "# Mine\ncity = \"London\" # rainy\n\n[experiments]\n# Fun\nghost_town = true\nteam = [\"mill\"]\ncompany = [\"town\"]\n";
         std::fs::write(&path, text).unwrap();
         let before = Config::load(&path).unwrap().crowd();
         let after = Crowd {
@@ -277,14 +277,14 @@ mod tests {
         after.save(&before, &path).unwrap();
         let config = Config::load(&path).unwrap();
         assert_eq!(config.crowd(), after);
-        assert!(config.experiments.league && config.experiments.team.is_empty());
+        assert!(config.experiments.ghost_town && config.experiments.team.is_empty());
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(
             text.starts_with("# Mine\ncity = \"London\" # rainy\nteam = ["),
             "{text}"
         );
         assert!(
-            text.contains("# Fun\nleague = true\ncompany = [\"town\"]"),
+            text.contains("# Fun\nghost_town = true\ncompany = [\"town\"]"),
             "{text}"
         );
 

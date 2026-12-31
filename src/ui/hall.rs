@@ -41,7 +41,6 @@ pub(super) fn Gallery(
     onclose: EventHandler<()>,
 ) -> Element {
     let mut chosen = use_signal(String::new);
-    let mut help = use_signal(|| false);
     let current = chosen();
     let live = winners(&dashboard.read());
     let entries = archive
@@ -50,9 +49,10 @@ pub(super) fn Gallery(
         .map_or(&live, |m| &m.winners);
     rsx! {
         div {class:"backdrop",onclick:move |_|onclose.call(()),
-            div {class:"dialog gallery",role:"dialog","aria-modal":"true","aria-label":"Hall of Fame",tabindex:"-1",
+            div {class:"hall",
                 onclick:move |e|e.stop_propagation(),
                 onkeydown:move |e|if e.key()==Key::Escape{onclose.call(())},
+            div {class:"dialog gallery",role:"dialog","aria-modal":"true","aria-label":"Hall of Fame",tabindex:"-1",
                 onmounted:move |e|async move{let _=e.set_focus(true).await;},
                 div {class:"top",h2 {"Hall of Fame"}button {onclick:move |_|onclose.call(()),"Close"}}
                 select {"aria-label":"Award month",onchange:move |e|chosen.set(e.value()),
@@ -65,18 +65,18 @@ pub(super) fn Gallery(
                         figure {{statue(award)} figcaption {strong {"{name}"}p {"{award}"}}}
                     }
                 }
-                div { class: "help",
-                    if help() {
-                        dl { id: "awards",
-                            for (award , meaning) in meanings() {
-                                div { key: "{award}", dt { "{award}" } dd { "{meaning}" } }
-                            }
-                            p { "Everyone who ties for an award gets it." }
+            }
+            div { class: "help",
+                button { "aria-label": "What the awards mean", "aria-describedby": "awards", "?" }
+                div { id: "awards", role: "tooltip",
+                    dl {
+                        for (award , meaning) in meanings() {
+                            div { key: "{award}", dt { "{award}" } dd { "{meaning}" } }
                         }
                     }
-                    button { "aria-label": "What the awards mean", "aria-expanded": pressed(help()), "aria-controls": "awards",
-                        onclick: move |_| help.toggle(), "?" }
+                    p { "Everyone who ties for an award gets it." }
                 }
+            }
             }
         }
     }

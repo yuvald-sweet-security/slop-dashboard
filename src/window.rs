@@ -359,9 +359,7 @@ fn App() -> Element {
         let experiments = experiments.read();
         Extras {
             work: work(),
-            league: experiments.league,
             developer_profiles: experiments.developer_profiles,
-            hall_of_fame: experiments.hall_of_fame,
             district_wars: experiments.district_wars,
             company_hq: experiments.company_hq,
             honors: everyone
@@ -374,6 +372,15 @@ fn App() -> Element {
             ghost_town: experiments.ghost_town,
             daytime: Daytime::at(now.read().hour()),
             scopes: vec![Scope::Mine, Scope::Team, Scope::Company],
+            loading: {
+                let store = if scope() == Scope::Mine {
+                    store
+                } else {
+                    everyone
+                };
+                let store = store.read();
+                store.synced_to.is_none() && store.problem.is_none()
+            },
             crowd: crowd(),
             known_groups: known_groups(),
             scope: scope(),

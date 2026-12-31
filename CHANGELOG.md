@@ -3,6 +3,10 @@
 ## Unreleased
 
 - **Team and Company:** see the city of everyone's merges in your team or company. Click Team or Company at the top and choose your groups; the app lists the ones you are in. It fetches others' merges only after that.
+- **League:** the team and company cities now always show who merged the most, on the roofs and behind the podium button. The `league` setting is gone. The app fetches the last 40 days of those merges again if it doesn't have the names yet.
+- **Hall of Fame:** monthly statues are now there for everyone with a team or company. The `hall_of_fame` setting is gone. The question mark shows a tooltip, and the window no longer changes its size.
+- **First sync:** until the first merges arrive, you watch the city being planned and built instead of looking at empty lots.
+- **Fixed:** changing the groups of the team or company no longer throws away the merges that are already there, and the team's are fetched first.
 - **Teams:** groups that you add to the company later now show up in a saved Teams list too. If you had removed a team there, it comes back once, and stays away after you remove it again.
 - **Config file:** `team` and `company` are no longer experiments and now go at the top of `config.toml`. Old config files keep working.
 - **Demolition crew:** wrecking balls on open work that deletes a lot are now there for everyone. The `demolition_crew` setting is gone, and old config files keep working.

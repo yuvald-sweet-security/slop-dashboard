@@ -19,7 +19,7 @@ use dioxus::desktop::trayicon::menu::{
 use dioxus::desktop::trayicon::{Icon, TrayIcon, TrayIconBuilder};
 use jiff::{Timestamp, Zoned, civil::Date};
 
-use crate::config::{Config, Crowd, Experiments};
+use crate::config::{Config, Crowd};
 use crate::forge::{Details, Forge};
 use crate::stats::{Dashboard, compact, full};
 use crate::store::Store;
@@ -155,10 +155,9 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
     let mut group_sync = None;
     let mut sync_groups = {
         let (dir, proxy) = (dir.clone(), proxy.clone());
-        let experiments = experiments.clone();
         move |crowd: &Crowd| {
             let old = group_sync.take();
-            group_sync = GroupSync::start(forge, mode, &dir, crowd, &experiments, &proxy, old);
+            group_sync = GroupSync::start(forge, mode, &dir, crowd, &proxy, old);
             group_sync.as_ref().map(|s| s.refresh.clone())
         }
     };
@@ -447,7 +446,6 @@ impl GroupSync {
         mode: Mode,
         dir: &Path,
         crowd: &Crowd,
-        experiments: &Experiments,
         proxy: &EventLoopProxy<Msg>,
         old: Option<GroupSync>,
     ) -> Option<Self> {
@@ -462,18 +460,8 @@ impl GroupSync {
         let (refresh, refreshes) = channel();
         let stop = Arc::new(AtomicBool::new(false));
         let history = dir.join("everyone.json");
-        let archive = experiments
-            .hall_of_fame
-            .then(|| (dir.join("hall-of-fame.json"), crowd.clone()));
-        let details = Details {
-            authors: experiments.developer_profiles
-                || experiments.league
-                || experiments.hall_of_fame
-                || experiments.district_wars
-                || experiments.team_management
-                || experiments.company_hq,
-        };
-        let plan = Plan::groups(forge, groups, details, stop.clone());
+        let (awards, crowd) = (dir.join("hall-of-fame.json"), crowd.clone());
+        let plan = Plan::groups(forge, groups, stop.clone());
         let proxy = proxy.clone();
         let thread = std::thread::spawn(move || {
             // Both write to the same file.
@@ -481,15 +469,9 @@ impl GroupSync {
                 let _ = old.join();
             }
             let publish = |store: &Store| {
-                let mut enriched;
-                let data = if let Some((path, crowd)) = &archive {
-                    enriched = store.clone();
-                    enriched.honors = crate::honors::archive(path, crowd, store, &Zoned::now());
-                    &enriched
-                } else {
-                    store
-                };
-                match serde_json::to_string(data) {
+                let mut store = store.clone();
+                store.honors = crate::honors::archive(&awards, &crowd, &store, &Zoned::now());
+                match serde_json::to_string(&store) {
                     Ok(json) => {
                         let line = window::everyone_line(&json).into();
                         let _ = proxy.send_event(Msg::Everyone(line));

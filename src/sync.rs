@@ -61,16 +61,11 @@ impl Plan {
     }
 
     /// Everyone's merges in `groups`.
-    pub fn groups(
-        forge: Forge,
-        groups: Vec<String>,
-        details: Details,
-        stop: Arc<AtomicBool>,
-    ) -> Self {
+    pub fn groups(forge: Forge, groups: Vec<String>, stop: Arc<AtomicBool>) -> Self {
         Plan {
             forge,
             groups,
-            details,
+            details: Details { authors: true },
             window: forge.group_window(),
             history: GROUP_HISTORY,
             interval_secs: GROUP_INTERVAL_SECS,
@@ -356,12 +351,7 @@ mod tests {
 
     #[test]
     fn groups_keep_forty_days_and_catch_up_in_windows() {
-        let plan = Plan::groups(
-            Forge::GitLab,
-            vec!["a".into()],
-            Details::default(),
-            Arc::default(),
-        );
+        let plan = Plan::groups(Forge::GitLab, vec!["a".into()], Arc::default());
         let mut store = Store::default();
         store.merge(vec![mr(1)]);
         let calls = RefCell::new(Vec::new());

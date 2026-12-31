@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::config::within;
 use crate::forge::{Details, Problem};
 use crate::stats::Mr;
 
@@ -53,16 +54,25 @@ impl Store {
         std::fs::rename(tmp, path)
     }
 
-    /// Starts over if the history came from another server or other groups, or lacks some of the `details`.
+    /// Starts over if the history came from another server. With other groups, it keeps what they share.
+    /// It has to be fetched again if a group is new, or if it lacks some of the `details`.
     /// Drops the details that aren't wanted anymore.
     pub fn set_source(&mut self, host: &str, groups: &[String], details: Details) {
-        let elsewhere = self.host.as_deref().is_some_and(|h| h != host) || self.groups != groups;
+        let elsewhere = self.host.as_deref().is_some_and(|h| h != host)
+            || self.groups.is_empty() != groups.is_empty();
         let lacking = details.authors && !self.details.authors;
-        if elsewhere || lacking {
+        if elsewhere {
             *self = Store {
                 rules: RULES,
                 ..Default::default()
             };
+        }
+        if !groups.is_empty() && self.groups != groups {
+            self.mrs.retain(|m| within(&m.repo, groups));
+        }
+        if lacking || !groups.iter().all(|g| within(g, &self.groups)) {
+            self.covered_from = None;
+            self.synced_to = None;
         }
         self.host = Some(host.into());
         self.groups = groups.into();
@@ -102,6 +112,46 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn other_groups_keep_what_they_share() {
+        let groups = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let mr = |repo: &str| Mr {
+            repo_id: repo.into(),
+            repo: repo.into(),
+            ..Default::default()
+        };
+        let mut store = Store::default();
+        let source = |store: &mut Store, names: &[&str]| {
+            store.set_source("a.example", &groups(names), Details::default());
+            let repos: Vec<_> = store.mrs.iter().map(|m| m.repo.clone()).collect();
+            (repos.join(" "), store.synced_to.is_some())
+        };
+        source(&mut store, &["mill", "port"]);
+        store.merge(vec![mr("mill/saw"), mr("mill/axe"), mr("port/pier")]);
+        store.covered_from = Some(1);
+        store.synced_to = Some(2);
+        let all = store
+            .mrs
+            .iter()
+            .map(|m| m.repo.clone())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(source(&mut store, &["port", "mill"]), (all, true));
+        assert_eq!(
+            source(&mut store, &["mill/saw", "port"])
+                .0
+                .matches('/')
+                .count(),
+            2
+        );
+        assert!(store.synced_to.is_some());
+        assert_eq!(
+            source(&mut store, &["port", "town"]),
+            ("port/pier".into(), false)
+        );
+        assert_eq!(store.covered_from, None);
+    }
 
     fn mr(iid: u64, merged_at: i64, added: u64) -> Mr {
         Mr {
@@ -143,8 +193,9 @@ mod tests {
         let with = Details { authors: true };
         store.set_source("a.example", &[], Details::default());
         store.merge(vec![mr(1, 10, 1)]);
+        store.synced_to = Some(20);
         store.set_source("a.example", &[], with);
-        assert!(store.mrs.is_empty());
+        assert_eq!((store.mrs.len(), store.synced_to), (1, None));
         let credited = Mr {
             author: Some("sam".into()),
             ..mr(1, 10, 1)

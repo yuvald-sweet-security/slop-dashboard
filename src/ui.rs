@@ -8,6 +8,7 @@ mod hq;
 mod join;
 mod league;
 mod news;
+mod plans;
 mod profiles;
 mod sites;
 mod wars;
@@ -92,10 +93,7 @@ pub struct Extras {
     pub honors: Vec<crate::honors::Month>,
     /// The user's open MRs or PRs. Only their own city shows them.
     pub work: Option<Work>,
-    /// Shows who merged what. The user's own city never does.
-    pub league: bool,
     pub developer_profiles: bool,
-    pub hall_of_fame: bool,
     pub district_wars: bool,
     pub company_hq: bool,
     pub ghost_town: bool,
@@ -103,6 +101,8 @@ pub struct Extras {
     /// The ones to choose from. Empty without a choice.
     pub scopes: Vec<Scope>,
     pub scope: Scope,
+    /// The merges of the scope are still on their way for the first time.
+    pub loading: bool,
     /// The team and the company need setting up while they have no groups.
     pub crowd: Crowd,
     /// The groups that the user is in, once `onlist` asked for them.
@@ -146,7 +146,7 @@ pub fn Page(
     let profiles = extras.developer_profiles && extras.scope != Scope::Mine;
     let mut editing = use_signal(|| None::<Option<usize>>);
     let mut hall_open = use_signal(|| false);
-    let hall = extras.hall_of_fame && extras.scope != Scope::Mine;
+    let hall = extras.scope != Scope::Mine;
     let mut war_open = use_signal(|| false);
     let wars = extras.district_wars && extras.scope == Scope::Company;
     let mut cinema_open = use_signal(|| false);
@@ -157,8 +157,10 @@ pub fn Page(
     let when = d.names.when(period());
     let mut toggle = move |p| period.set(if period() == p { Period::Day } else { p });
     let work = extras.work.filter(|_| extras.scope == Scope::Mine);
-    let standings_enabled = extras.league && extras.scope != Scope::Mine;
+    let standings_enabled = extras.scope != Scope::Mine;
     let league = standings_enabled || profiles;
+    // Nothing has arrived yet, so an empty city would be wrong.
+    let waiting = extras.loading && shown.mrs == 0;
     let guide = problem
         .as_ref()
         .and_then(|p| Guide::new(p, forge, host.as_deref()));
@@ -168,6 +170,7 @@ pub fn Page(
         }
         div { class: "stage", "data-weather": weather.name(),
             "data-daytime": extras.daytime.name(),
+            "data-waiting": waiting.then_some("true"),
             "data-skin": (extras.skin != Skin::Plain).then(|| extras.skin.name()),
             Sky { weather, daytime: extras.daytime }
             if !extras.party.is_empty() {
@@ -175,7 +178,7 @@ pub fn Page(
                     div { key: "{i}", class: "burst", style: "left:{x}%;top:{y}%;color:{color};animation-delay:{delay}s" }
                 }
             }
-            Scene { dashboard, period,show_hq:extras.company_hq,wars,hall,onfloor:move |f|match f{
+            Scene { dashboard, period, waiting, show_hq:extras.company_hq,wars,hall,onfloor:move |f|match f{
                     hq::Floor::Wars=>war_open.set(true),hq::Floor::Hall=>hall_open.set(true),hq::Floor::Team(i)=>editing.set(Some(Some(i)))}, league, onperson: move |name| standings.set(Some(Some(name))), sites: work.as_ref().map(|w| w.sites.clone()).unwrap_or_default(), daylight: extras.daytime == Daytime::Day, crowd: extras.scope != Scope::Mine, forge, onopen }
             if weather == Weather::Fog {
                 div { class: "mist" }
@@ -209,6 +212,13 @@ pub fn Page(
                                 }
                             }
                         }
+                    }
+                    if waiting {
+                        p { class: "loading first", role: "status", "Building your city…"
+                            small { "Fetching merges for the first time takes a few minutes." }
+                        }
+                    } else if extras.loading {
+                        p { class: "loading", role: "status", "Fetching more merges…" }
                     }
                     if period() != Period::Day {
                         button { class: "back", onclick: move |_| period.set(Period::Day), {back(&d.names.day)} }
@@ -482,6 +492,7 @@ fn Marker(
 fn Scene(
     dashboard: ReadSignal<Dashboard>,
     period: ReadSignal<Period>,
+    waiting: bool,
     daylight: ReadSignal<bool>,
     crowd: ReadSignal<bool>,
     sites: ReadSignal<Vec<Site>>,
@@ -506,6 +517,8 @@ fn Scene(
         ghosts::city(&d, period(), &sites.read(), look)
     });
     let city = city.read();
+    let plans = (waiting && city.buildings.is_empty()).then(|| plans::city(daylight()));
+    let land = plans.as_ref().unwrap_or(&city);
     let d = dashboard.read();
     let sites = sites.read();
     let ages: HashMap<_, _> = d
@@ -539,16 +552,22 @@ fn Scene(
     rsx! {
         div { class: "scene",
             svg { view_box: "0 0 {W} {H}", "aria-hidden": "true",
-                polygon { class: "ground", points: "{city.ground}", fill: "#0d1122" }
-                for (i , lot) in city.lots.iter().enumerate() {
+                polygon { class: "ground", points: "{land.ground}", fill: "#0d1122" }
+                for (i , lot) in land.lots.iter().enumerate() {
                     polygon { key: "{i}", class: "lot", points: "{lot}", fill: "#12172d" }
                 }
             }
-            for (i , car) in city.cars.iter().enumerate() {
+            for (i , car) in land.cars.iter().enumerate() {
                 div { key: "{i}", class: if i % 4 < 2 { "car" } else { "car away" }, style: car_style(car) }
             }
             svg { view_box: "0 0 {W} {H}", role: "img", "aria-label": "Repositories and {merged(forge, 0)} {when}.",
                 onmouseleave: move |_| tip.set(None),
+                if let Some(plans) = &plans {
+                    for (i , b) in plans.buildings.iter().enumerate() {
+                        {plans::building(i, b)}
+                    }
+                    g { transform: "translate(442 350)", {plans::warning()} }
+                }
                 for b in city.buildings.iter() {
                     // Buildings in front cover what is on this one too.
                     g { key: "{b.stat.repo}",
@@ -621,7 +640,7 @@ fn Scene(
                 path { d: "M{left + width - 14.0},{bottom}V{top}h6q8,0 8,8V{bottom}z", class: "side", fill: "#202850" }
                 path { d: "M{left + width / 2.0 - 20.0},{bottom}v-10a20,20 0 0 1 40,0v10z", fill: "#ffd894" }
                 for (i , c) in tower.cells.iter().enumerate() {
-                    rect { key: "{i}", x: "{c.x:.1}", y: "{c.y:.1}", width: "{c.w:.1}", height: "{c.h:.1}", rx: "3", class: "empty", fill: "#1a214a" }
+                    rect { key: "{i}", x: "{c.x:.1}", y: "{c.y:.1}", width: "{c.w:.1}", height: "{c.h:.1}", rx: "3", class: "empty", style: "--i:{i * 7 % 11}", fill: "#1a214a" }
                 }
                 for (c , w) in tower.cells.iter().zip(&lit) {
                     g { key: "{w.key}", class: if w.path.is_some() { "lit" } else { "lit many" },
@@ -919,6 +938,7 @@ mod tests {
             "class=\"burst\"",
             ">Company<",
             ">Set up<",
+            "Fetching more merges",
             "class=\"sites\"",
             "class=\"site\"",
             "class=\"floors\"",
@@ -930,9 +950,7 @@ mod tests {
                 sites: mock::sites(),
                 note: None,
             }),
-            league: true,
             developer_profiles: false,
-            hall_of_fame: false,
             district_wars: false,
             company_hq: false,
             honors: Vec::new(),
@@ -940,6 +958,7 @@ mod tests {
             daytime: Daytime::Day,
             scopes: vec![Scope::Mine, Scope::Company],
             scope: Scope::Mine,
+            loading: true,
             crowd: Crowd::default(),
             known_groups: None,
             goals: Goals::new(&d, now.date(), Forge::GitLab),
@@ -950,6 +969,27 @@ mod tests {
         for sign in signs {
             assert!(on.contains(sign), "{sign}");
         }
+    }
+
+    #[test]
+    fn plans_stand_in_until_the_first_merges_arrive() {
+        let now: Zoned = "2026-12-22T12:00[UTC]".parse().unwrap();
+        let page = |mrs: &[Mr], loading| {
+            let extras = Extras {
+                loading,
+                ..Default::default()
+            };
+            let d = Dashboard::new(mrs, None, &now, None);
+            let html = render_with(Forge::GitLab, d, None, extras);
+            (
+                html.contains("class=\"plan\""),
+                html.contains("Building your city"),
+            )
+        };
+        assert_eq!(page(&[], true), (true, true));
+        assert_eq!(page(&[], false), (false, false));
+        let mrs = mock::store(now.timestamp()).mrs;
+        assert_eq!(page(&mrs, true), (false, false));
     }
 
     #[test]
@@ -971,22 +1011,20 @@ mod tests {
     }
 
     #[test]
-    fn names_of_people_only_show_with_the_league_and_never_in_ones_own_city() {
+    fn names_of_people_never_show_in_ones_own_city() {
         let now: Zoned = "2026-12-22T12:00[UTC]".parse().unwrap();
         let store = mock::everyone(now.timestamp());
         let d = Dashboard::of_team(&store.mrs, store.covered_from, &now, None);
-        let shows = |league, scope| {
+        let shows = |scope| {
             let extras = Extras {
-                league,
                 scope,
                 ..Default::default()
             };
             let html = render_with(Forge::GitLab, d.clone(), None, extras);
             html.contains("aria-label=\"League\"") || html.contains("class=\"person\"")
         };
-        assert!(shows(true, Scope::Company));
-        assert!(!shows(false, Scope::Company));
-        assert!(!shows(true, Scope::Mine));
+        assert!(shows(Scope::Company));
+        assert!(!shows(Scope::Mine));
     }
 
     #[test]

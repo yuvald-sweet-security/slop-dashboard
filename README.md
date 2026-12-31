@@ -117,7 +117,12 @@ team = ["my-group"]
 company = ["my-group", "another-group"]
 ```
 
-The team and company cities count merges per repository. Features that use author logins request them when enabled. Their data covers the last 40 days and is updated every half hour. The first time, it can take several minutes to arrive.
+- **League:** whoever merged the most in a repository, in the period that the city shows, stands on its roof, and the podium button opens this week's standings.
+- **Hall of Fame:** monthly statues for the winners. The question mark explains the awards. The selected month is provisional. The app records winners in `hall-of-fame.json` only when it has the entire previous month, so months from before you set up the groups can't be added. To remove past awards, quit and delete that file.
+
+In the league, a district's score is its merges per person. Tourist is for the most repositories, Diplomat for the most districts and Janitor for the most lines deleted on balance. Anti Slopper goes to the author with the fewest total added and deleted lines across their merges for the period. At least one credited merge is required, even if it counts for zero lines. Ties share the award. Bots take part too. The logins stay in `everyone.json` on your computer, next to the merges.
+
+To do this, the app fetches who opened each MR or PR in your groups, but never for your own city. The data covers the last 40 days and is updated every half hour. The first time, it can take several minutes to arrive.
 
 ## Experiments
 
@@ -129,24 +134,18 @@ ghost_town = true
 district_wars = true
 team_management = true
 company_hq = true
-league = true
 developer_profiles = true
-hall_of_fame = true
 ```
 
 | | |
 |---|---|
 | `ghost_town` | Retains idle lots in spare city space. Dark windows, cracks, vines, boards and damaged roofs reflect 7, 14, 30 and 60 days since a visible merge in the selected scope. Only cached history counts. Group history covers 40 days. |
-| `district_wars` | Open Company → District Wars. This requests and caches group author logins. Each weekly district starts with one tile while space remains. Remaining tiles go to the highest merges per active author divided by one plus tiles held. Click a territory or district to inspect its score. |
-| `team_management` | Open Company → Teams to rename groups, create local teams, assign contributors or exclude them. Suggestions require at least five cached company merges and 80% in one group. The most specific matching group wins. Company groups that you add later become teams too, except ones that you removed here. Save teams to apply edits. Only confirmed contributors count toward Company League team scores and District Wars, across all company repositories. Individual awards and the Team scope retain their original rules. The app requests author logins and keeps names and assignments in a local teams JSON file per forge and host. |
-| `company_hq` | Includes team management and replaces the Company tower with clickable team floors. Select a floor to review its roster. Enable District Wars and Hall of Fame separately for their floors. |
-| `league` | Shows who is behind the merges of the team and company cities: whoever merged the most in a repository, in the period that the city shows, stands on its roof, and the podium button opens this week's standings. |
-| `developer_profiles` | Use Profiles or click a rooftop resident in Team or Company to compare monthly cities and weekly totals. This requests and caches group author logins even without the league. |
-| `hall_of_fame` | Monthly statues in Team and Company. The question mark explains the awards. Architect rewards the most credited merges. Tourist, Diplomat, Janitor and Anti Slopper follow the league rules. Ties share awards. The selected month is provisional. The app caches author logins and records winners in hall-of-fame.json only when sync covers the entire previous month. Months missed outside the 40-day cache cannot be reconstructed. To remove past awards, quit and delete the archive. |
+| `district_wars` | Open Company → District Wars. Each weekly district starts with one tile while space remains. Remaining tiles go to the highest merges per active author divided by one plus tiles held. Click a territory or district to inspect its score. |
+| `team_management` | Open Company → Teams to rename groups, create local teams, assign contributors or exclude them. Suggestions require at least five cached company merges and 80% in one group. The most specific matching group wins. Company groups that you add later become teams too, except ones that you removed here. Save teams to apply edits. Only confirmed contributors count toward Company League team scores and District Wars, across all company repositories. Individual awards and the Team scope retain their original rules. The app keeps names and assignments in a local teams JSON file per forge and host. |
+| `company_hq` | Includes team management and replaces the Company tower with clickable team floors. Select a floor to review its roster. Enable District Wars separately for its floor. |
+| `developer_profiles` | Use Profiles or click a rooftop resident in Team or Company to compare monthly cities and weekly totals.  |
 
 When everything is inside one group, every repository gets a color. With more than ten, colors repeat, but never next to each other.
-
-In the league, a district's score is its merges per person. Tourist is for the most repositories, Diplomat for the most districts and Janitor for the most lines deleted on balance. Anti Slopper goes to the author with the fewest total added and deleted lines across their merges for the period. At least one credited merge is required, even if it counts for zero lines. Ties share the award. Bots take part too. The logins stay in `everyone.json` on your computer, and turning off all features that use logins removes them the next time the app syncs. Turning it on fetches the 40 days again.
 
 To compare with and without, `slop-meter --mock` uses the same settings on made-up data and runs next to the real app.
 
