@@ -177,7 +177,6 @@ h2{font:500 18px/1.3 var(--num)}
 .rig .pendulum{animation:wreck 4s infinite}
 .rig .chip{animation:debris 4s infinite}
 }
-@keyframes spark{0%,12%,24%,60%{opacity:1}6%,18%,30%,66%{opacity:.15}}
 @keyframes wreck{0%,100%{transform:rotate(-15deg)}35%{transform:rotate(-35deg);animation-timing-function:ease-in}55%{transform:rotate(31deg);animation-timing-function:ease-out}75%{transform:rotate(-10deg)}}
 @keyframes debris{0%,54%,90%,100%{opacity:0}55%{opacity:1;transform:translate(0,0)}88%{opacity:0;transform:translate(var(--dx),var(--dy))}}
 .backdrop{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:#0009}
@@ -208,8 +207,7 @@ td:first-child,th:first-child{text-align:left;padding-left:0}
 .sites svg{width:26px;stroke:none}
 @media(prefers-reduced-motion:no-preference){
 .flame{animation:flicker .4s infinite alternate;transform-box:fill-box;transform-origin:bottom}
-.signal{animation:signal .75s infinite alternate}
-.spark{animation:spark 2.4s infinite steps(1)}
+.signal,.spark{animation:signal .75s infinite alternate}
 .cable{animation:reel 3s infinite alternate;transform-box:fill-box;transform-origin:top}
 .load{animation:hoist 3s infinite alternate}
 }
