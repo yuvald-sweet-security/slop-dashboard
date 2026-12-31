@@ -239,3 +239,16 @@ td:first-child,th:first-child{text-align:left;padding-left:0}
 .plaza svg{width:100%;max-width:190px}
 .plaza figcaption{overflow-wrap:anywhere;color:#ffda86}
 .plaza p{font-size:13px;color:#cec2b1}
+
+.teams{display:flex;flex-direction:column;gap:12px;width:min(980px,95vw);max-height:92vh}
+.teams p,.person span{color:#b2bbd6;font-size:13px}
+.team-tools,.team-names{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.team-names{max-height:18vh;overflow:auto;flex-shrink:0}
+.team-names label{display:grid;gap:4px;color:#b2bbd6;font-size:12px}
+.teams input,.teams select,.teams button{font:inherit;color:var(--ink);background:#19223e;border:1px solid #394665;padding:7px 10px;border-radius:6px;margin:0;max-width:100%;min-width:0}
+.teams button:hover{background:#34466b}
+.teams .save{margin-left:auto;background:#26569a}
+.roster{overflow:auto;min-height:80px}
+.person{display:grid;grid-template-columns:1fr 1.4fr 1.2fr 1fr;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px solid #253153;overflow-wrap:anywhere;font-size:14px}
+.person b{color:#7ae6cc;font-weight:500}
+.teams [role=alert]{color:#ffb18e}

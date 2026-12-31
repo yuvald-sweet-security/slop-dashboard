@@ -127,6 +127,7 @@ hall_of_fame = true
 | `ghost_town` | Retains idle lots in spare city space. Dark windows, cracks, vines, boards and damaged roofs reflect 7, 14, 30 and 60 days since a visible merge in the selected scope. Only cached history counts. Group history covers 40 days. |
 | `team`, `company` | Switch the city to everyone's merges in these GitLab groups or GitHub owners. Subgroups like `group/subgroup` work too, and so do single repositories on GitHub. |
 | `district_wars` | Open Company → District Wars. This requests and caches group author logins. Each weekly district starts with one tile while space remains. Remaining tiles go to the highest merges per active author divided by one plus tiles held. Click a territory or district to inspect its score. |
+| `team_management` | Open Company → Teams to rename groups, create local teams, assign contributors or exclude them. Suggestions require at least five cached company merges and 80% in one group. The most specific matching group wins. Save teams to apply edits. Only confirmed contributors count toward Company League team scores and District Wars, across all company repositories. Individual awards and the Team scope retain their original rules. The app requests author logins and keeps names and assignments in a local teams JSON file per forge and host. |
 | `league` | Shows who is behind the merges of the team and company cities: whoever merged the most in a repository, in the period that the city shows, stands on its roof, and the podium button opens this week's standings. |
 | `developer_profiles` | Use Profiles or click a rooftop resident in Team or Company to compare monthly cities and weekly totals. This requests and caches group author logins even without the league. |
 | `hall_of_fame` | Monthly statues in Team and Company. Architect rewards the most credited merges. Tourist, Diplomat, Janitor and Anti Slopper follow the league rules. Ties share awards. The selected month is provisional. The app caches author logins and records winners in hall-of-fame.json only when sync covers the entire previous month. Months missed outside the 40-day cache cannot be reconstructed. To remove past awards, quit and delete the archive. |
@@ -182,3 +183,9 @@ To compare with and without, `slop-meter --mock` uses the same settings on made-
 ## License
 
 [MIT](LICENSE)
+
+### Sharing a local roster
+
+With `team_management = true` and company groups configured, open Company → Teams and save once. Quit the app. The forge data folder contains a `teams-<hex-encoded-host>.json` file for each saved host. Share only that file with trusted colleagues. It contains team names, account logins, assignments and exclusions.
+
+To load a shared roster, save once on the receiving computer and quit the app. Back up the matching host file, then replace its contents with the shared JSON, keeping the local filename. Reopen the app and check Company → Teams. This replaces all assignments for that host. Future edits stay on each computer.

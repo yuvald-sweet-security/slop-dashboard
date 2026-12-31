@@ -157,7 +157,8 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
             authors: experiments.developer_profiles
                 || experiments.league
                 || experiments.hall_of_fame
-                || experiments.district_wars,
+                || experiments.district_wars
+                || experiments.team_management,
         };
         std::thread::spawn(move || {
             let publish = |store: &Store| {

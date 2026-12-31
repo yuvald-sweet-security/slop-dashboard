@@ -4,6 +4,7 @@ mod cinema;
 mod demolition;
 mod ghosts;
 mod hall;
+mod hq;
 mod league;
 mod profiles;
 mod sites;
@@ -107,6 +108,7 @@ pub fn Page(
     forge: Forge,
     #[props(default)] extras: Extras,
     onopen: EventHandler<String>,
+    #[props(default)] onteams: EventHandler<()>,
     #[props(default)] onscope: EventHandler<Scope>,
     #[props(default)] onskin: EventHandler<Skin>,
 ) -> Element {
@@ -114,6 +116,7 @@ pub fn Page(
     // With the name of who was clicked, if any.
     let mut standings = use_signal(|| None::<Option<String>>);
     let profiles = extras.developer_profiles && extras.scope != Scope::Mine;
+    let mut editing = use_signal(|| None::<Option<usize>>);
     let mut hall_open = use_signal(|| false);
     let hall = extras.hall_of_fame && extras.scope != Scope::Mine;
     let mut war_open = use_signal(|| false);
@@ -195,7 +198,11 @@ pub fn Page(
                     pressed: period() == Period::Month, onclick: move |_| toggle(Period::Month) }
             }
         }
+        if let (Some(focus),Some(office))=(editing(),&d.office){
+            hq::Manager{office:office.clone(),focus,onclose:move |_|editing.set(None),onsaved:move |_|{editing.set(None);onteams.call(());}}
+        }
         footer {
+            if d.office.is_some(){button{onclick:move |_|editing.set(Some(None)),"Teams"}}
             if profiles {button {onclick:move |_|standings.set(Some(Some(String::new()))), "Profiles"}}
             if hall {button {onclick:move |_|hall_open.set(true), "Hall of Fame"}}
             if wars {button {onclick:move |_|war_open.set(true), "District Wars"}}

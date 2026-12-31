@@ -251,6 +251,7 @@ fn App() -> Element {
         }
     });
 
+    let mut revision = use_signal(|| 0u64);
     let dashboard = use_memo(move || {
         let experiments = experiments.read();
         let groups = match scope() {
@@ -265,8 +266,18 @@ fn App() -> Element {
         let store = everyone.read();
         let mrs = store.mrs.iter().filter(|m| within(&m.repo, groups));
         let mrs: Vec<_> = mrs.cloned().collect();
-        Dashboard::of_team(&mrs, store.covered_from, &now.read(), date())
-            .with_dormant(&mrs, experiments.ghost_town)
+        let mut dashboard = Dashboard::of_team(&mrs, store.covered_from, &now.read(), date())
+            .with_dormant(&mrs, experiments.ghost_town);
+        if experiments.team_management && scope() == Scope::Company && store.synced_to.is_some() {
+            let _ = revision();
+            dashboard.office = Some(crate::teams::Office::load(
+                input.forge.dir(&crate::platform::data_dir()),
+                store.host.as_deref(),
+                groups,
+                &mrs,
+            ));
+        }
+        dashboard
     });
     let goals = use_memo(move || {
         let (store, now) = (store.read(), now.read());
@@ -337,6 +348,7 @@ fn App() -> Element {
     });
     rsx! {
         Page { dashboard: dashboard(), problem: problem(), host: host(), update: update(), oled: oled(), weather: weather(), forge: input.forge, extras: extras(),
+            onteams:move |_|revision+=1,
             onscope: move |chosen| scope.set(chosen),
             onskin: move |skin| {
                 let mut latest = progress().unwrap_or_default();

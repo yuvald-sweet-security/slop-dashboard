@@ -42,6 +42,17 @@ pub(super) fn Map(dashboard: ReadSignal<Dashboard>, onclose: EventHandler<()>) -
     let d = dashboard.read();
     let league = League::new(&d);
     let teams = &league.districts;
+    let colors: Vec<_> = teams
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            d.office
+                .as_ref()
+                .and_then(|o| o.roster.names.values().position(|n| n == t.name))
+                .map(hq::color)
+                .unwrap_or(COLORS[i % COLORS.len()])
+        })
+        .collect();
     let scores: Vec<_> = teams.iter().map(|t| t.score).collect();
     let cells = territories(&scores);
     let mut selected = use_signal(|| 0usize);
@@ -53,7 +64,7 @@ pub(super) fn Map(dashboard: ReadSignal<Dashboard>, onclose: EventHandler<()>) -
                 onkeydown:move |e|if e.key()==Key::Escape{onclose.call(())},
                 onmounted:move |e|async move{let _=e.set_focus(true).await;},
                 div {class:"top",h2 {"District Wars · {d.names.week}"}button {onclick:move |_|onclose.call(()),"Close"}}
-                if teams.len()<2{p {"Two districts with credited merges are needed this week."}}
+                if teams.len()<2 && d.office.is_some(){p {"Open Teams and confirm contributors in two teams with merges this week."}}else if teams.len()<2{p {"Two districts with credited merges are needed this week."}}
                 else{
                     if let Some(t)=teams.get(current){
                         p {"{t.name} · {t.score:.2} merges per person · {t.authors} active"}
@@ -62,7 +73,7 @@ pub(super) fn Map(dashboard: ReadSignal<Dashboard>, onclose: EventHandler<()>) -
                         for &(x,y,i,hq) in &cells{
                             g {transform:"translate({x} {y})",onclick:move |_|selected.set(i),
                                 title {"{teams[i].name}"}
-                                path {d:"M-29 0L-14-25H14L29 0 14 25H-14Z",fill:COLORS[i%COLORS.len()],opacity:if current==i{"1"}else{"0.52"}}
+                                path {d:"M-29 0L-14-25H14L29 0 14 25H-14Z",fill:colors[i],opacity:if current==i{"1"}else{"0.52"}}
                                 if hq{
                                     path {d:"M-16 11V-3H-7V-12H7V-3H16V11Z",fill:"#141c35",stroke:"#fff2be",stroke_width:"2"}
                                     path {d:"M0-12V-23l14 4-14 4",fill:"#ffd887",stroke:"#fff2be"}
@@ -73,7 +84,7 @@ pub(super) fn Map(dashboard: ReadSignal<Dashboard>, onclose: EventHandler<()>) -
                     }
                     div {class:"war-legend",
                         for (i,t) in teams.iter().enumerate(){
-                            button {style:"border-color:{COLORS[i%COLORS.len()]}",onclick:move |_|selected.set(i),
+                            button {style:"border-color:{colors[i]}",onclick:move |_|selected.set(i),
                                 "{t.name} · " {cells.iter().filter(|c|c.2==i).count().to_string()} " tiles"
                             }
                         }

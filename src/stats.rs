@@ -343,6 +343,7 @@ fn week_start(date: Date) -> Date {
 /// One day and the periods around it, as they stood at the end of that day.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dashboard {
+    pub office: Option<crate::teams::Office>,
     pub dormant: Vec<(String, u64)>,
     pub names: Names,
     pub groups: Groups,
@@ -456,6 +457,7 @@ impl Dashboard {
 
         Dashboard {
             dormant: Vec::new(),
+            office: None,
             mrs: slice(week(0).min(month(0)), day(-1)).into(),
             starts: [day(0), week(0), month(0)].map(start),
             day: sum(day(0), day(-1)),

@@ -16,6 +16,7 @@ pub mod sites;
 pub mod stats;
 pub mod store;
 pub mod sync;
+pub mod teams;
 pub mod ui;
 pub mod update;
 pub mod weather;

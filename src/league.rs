@@ -68,10 +68,21 @@ struct Tally<'a> {
 impl<'a> League<'a> {
     /// The league of the week. Merges without an author don't count.
     pub fn new(d: &'a Dashboard) -> Self {
-        Self::of(d.mrs(Period::Week), |repo| d.groups.part_of(repo))
+        Self::rank(
+            d.mrs(Period::Week),
+            |repo| d.groups.part_of(repo),
+            d.office.as_ref().map(|o| &o.roster),
+        )
     }
 
     pub(crate) fn of(mrs: &'a [Mr], district: impl Fn(&'a str) -> &'a str) -> Self {
+        Self::rank(mrs, district, None)
+    }
+    fn rank(
+        mrs: &'a [Mr],
+        district: impl Fn(&'a str) -> &'a str,
+        roster: Option<&'a crate::teams::Roster>,
+    ) -> Self {
         let mut tallies: BTreeMap<&str, Tally> = BTreeMap::new();
         let mut districts: BTreeMap<&str, (usize, BTreeSet<&str>)> = BTreeMap::new();
         for mr in mrs {
@@ -85,6 +96,18 @@ impl<'a> League<'a> {
             tally.repos.insert(&mr.repo);
             tally.districts.insert(place);
             tally.removed += mr.deleted as i64 - mr.added as i64;
+            let place = if let Some(r) = roster {
+                let Some(team) = r
+                    .members
+                    .get(&name.to_lowercase())
+                    .and_then(|id| r.names.get(id))
+                else {
+                    continue;
+                };
+                team.as_str()
+            } else {
+                place
+            };
             let (merges, authors) = districts.entry(place).or_default();
             *merges += 1;
             authors.insert(name);
@@ -153,6 +176,26 @@ pub fn top_authors(mrs: &[Mr]) -> BTreeMap<&str, &str> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn only_confirmed_people_score_for_their_team_across_repos() {
+        let mut roster = crate::teams::Roster::default();
+        roster.names.insert("a".into(), "Platform".into());
+        roster.members.insert("ada".into(), "a".into());
+        roster
+            .members
+            .insert("bot".into(), crate::teams::EXCLUDED.into());
+        let mrs =
+            [("ada", "a"), ("ada", "b"), ("bot", "a"), ("other", "a")].map(|(name, repo)| Mr {
+                author: Some(name.into()),
+                repo: repo.into(),
+                ..Default::default()
+            });
+        let l = League::rank(&mrs, |repo| repo, Some(&roster));
+        assert_eq!(l.players.len(), 3);
+        assert_eq!(l.districts.len(), 1);
+        assert_eq!(l.districts[0].name, "Platform");
+        assert_eq!(l.districts[0].score, 2.0);
+    }
     #[test]
     fn anti_slopper_compares_total_lines_and_shares_ties() {
         let merge = |name: &str, added, deleted| Mr {
