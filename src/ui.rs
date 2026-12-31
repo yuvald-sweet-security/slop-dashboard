@@ -17,7 +17,7 @@ use std::time::Duration;
 use dioxus::prelude::*;
 
 use crate::changelog::Release;
-use crate::city::{COLORS, Car, City, H, Look, Tower, W};
+use crate::city::{Building, COLORS, Car, City, H, Look, Tower, W};
 use crate::forge::{Forge, Problem};
 use crate::goals::{Goal, Goals, Skin};
 use crate::league::top_authors;
@@ -53,6 +53,9 @@ const BURSTS: [(u8, u8, &str, f32); 10] = [
     (80, 24, "#ff8fc0", 1.4),
     (30, 14, "#ff6f8f", 2.4),
 ];
+
+/// How far the new floors of a draft rise above a roof, for each unit of half its width.
+const FLOORS: f64 = 26.0 / 34.0;
 
 /// Whose merges to show.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -481,7 +484,11 @@ fn Scene(
         Default::default()
     };
     // How far up names move, to stay clear of what is on the roof.
-    let rise = |repo: &str| match (site_of(repo), people.contains_key(repo)) {
+    let rise = |b: &Building| match (
+        site_of(&b.stat.repo),
+        people.contains_key(b.stat.repo.as_str()),
+    ) {
+        (Some(site), _) if site.state == State::Draft => b.half * FLOORS,
         (Some(site), _) if site.state.has_crane() => 24.0,
         (Some(_), _) => 32.0,
         (None, true) => 18.0,
@@ -529,8 +536,8 @@ fn Scene(
                             }
                         }
                         if let Some(site) = site_of(&b.stat.repo).filter(|s| s.state == State::Draft) {
-                            g { transform: "translate({b.x:.1} {b.roof_y + b.half / 2.0:.1}) scale({(b.half / 30.0).min(1.0):.2})",
-                                Marker { site: site.clone(), forge, at: (b.x, b.roof_y - 30.0), tip, onopen, {sites::icon(site.state)} }
+                            g { transform: "translate({b.x:.1} {b.roof_y + b.half / 2.0:.1}) scale({b.half / 34.0:.3})",
+                                Marker { site: site.clone(), forge, at: (b.x, b.roof_y - b.half * FLOORS), tip, onopen, {sites::floors()} }
                             }
                         }
                         if let Some(site) = site_of(&b.stat.repo).filter(|s| s.state.has_crane()) {
@@ -561,7 +568,7 @@ fn Scene(
                 }
                 for b in city.buildings.iter() {
                     if let Some(y) = b.label {
-                        text { key: "{b.stat.repo}", class: "name", x: "{b.x:.1}", y: "{y - rise(&b.stat.repo):.1}", {b.stat.name()} }
+                        text { key: "{b.stat.repo}", class: "name", x: "{b.x:.1}", y: "{y - rise(b):.1}", {b.stat.name()} }
                     }
                 }
                 if let Some(o)=d.office.as_ref().filter(|_|show_hq){hq::Building{office:o.clone(),wars,hall,onfloor}}else{
@@ -872,7 +879,7 @@ mod tests {
             ">Company<",
             "class=\"sites\"",
             "class=\"site\"",
-            "class=\"scaffold\"",
+            "class=\"floors\"",
         ];
         let off = render(d.clone(), None);
         assert!(signs.iter().all(|sign| !off.contains(sign)));

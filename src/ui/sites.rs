@@ -36,6 +36,23 @@ pub(super) fn crane(state: State) -> Element {
     }
 }
 
+/// The steel frame of new floors, on a roof that is 68 wide with its center on the origin. It is 43 high.
+pub(super) fn floors() -> Element {
+    rsx! {
+        g { class: "floors",
+            // Easier to point at than the thin lines.
+            path { fill: "transparent", d: "M-34 0V-26L0-43L34-13V0L0 17Z" }
+            path { stroke: "#c98a2e", stroke_width: "1.8", fill: "none", d: "M0-17V-43M-34-13L0-30L34-13M-17-21.5V-34.5" }
+            path { stroke: "#ffbe52", stroke_width: "2.4", fill: "none", d: "M-34 0V-26M0 17V-9M34 0V-13M-17 8.5V-17.5M17 8.5V-4.5M-34-13L0 4L34-13M-34-26L0-43M-34-26L0-9" }
+            path { stroke: "#ff905b", stroke_width: "3", d: "M0-9L22-20" }
+            g { class: "spark",
+                path { stroke: "#fff675", stroke_width: "1.8", d: "M0-16V-23M6-14L12-19M-6-14L-12-19" }
+                circle { cx: "0", cy: "-9", r: "3.2", fill: "#fff675" }
+            }
+        }
+    }
+}
+
 /// Stands on the origin, about 45 high.
 pub(super) fn icon(state: State) -> Element {
     rsx! {
@@ -53,21 +70,10 @@ pub(super) fn icon(state: State) -> Element {
                 circle { cx: "11", cy: "0", r: "4", fill: "#11152e" }
             },
             State::Draft => rsx! {
-                g { class: "scaffold", stroke_linejoin: "round",
-                    path { fill: "transparent", d: "M-21-44H21V7H-21Z" }
-                    path { fill: "#0a1027", opacity: "0.42", d: "M-20-5L-4-13 20-1 4 7Z" }
-                    path { fill: "none", stroke: "#596786", stroke_width: "2.5", d: "M-4-12V-38M-18-5L-4-12 18-1M-18-29L-4-36 18-25" }
-                    path { fill: "#293351", d: "M-18-29L4-18 18-25V-1L4 6-18-5Z" }
-                    path { fill: "none", stroke: "#aab9d0", stroke_width: "2", d: "M-18-28L4 5M-18-5L4-18M4-18L18-1M4 6L18-25" }
-                    path { fill: "none", stroke: "#ffba50", stroke_width: "2.6", d: "M-18-4V-36M4 6V-25M18 0V-32" }
-                    path { fill: "#ffe19a", d: "M-20-30L-4-38 20-26 4-18Z" }
-                    path { fill: "#b85a28", d: "M4-18L20-26V-20L4-12Z" }
-                    path { fill: "#ff932f", d: "M-20-30L4-18V-12L-20-24Z" }
-                    path { fill: "#fff4d6", d: "M-17-28.5l5 2.5-4 4-4-2v-1ZM-7-23.5l5 2.5-4 4-5-2.5Z" }
-                    path { fill: "none", stroke: "#ffbf56", stroke_width: "2", d: "M-18-29V-36L4-25V-18M4-25L18-32V-25" }
-                    path { fill: "#202844", d: "M-23-36h10v3h-10Z" }
-                    path { fill: "#ff783b", d: "M-21-36v-4a3 3 0 0 1 6 0v4Z" }
-                    path { fill: "#fff1a3", d: "M-20-37v-3h2v3Z" }
+                g { transform: "scale(1.4)",
+                    path { fill: "#5d9bea", d: "M-15-5L0 2L15-5L0-12Z" }
+                    path { stroke: "#ffbe52", stroke_width: "1.8", fill: "none", d: "M-15-5V-17M0 2V-10M15-5V-11M-15-17L0-24M-15-17L0-10M0-12V-24M-15-11L0-4L15-11" }
+                    circle { cx: "0", cy: "-10", r: "2.8", fill: "#fff675" }
                 }
             },
             State::Open | State::Running | State::Retrying => rsx! {

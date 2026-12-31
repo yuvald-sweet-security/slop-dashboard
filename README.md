@@ -100,7 +100,7 @@ slop-meter --date 2026-12-21
 ## The city
 
 - **Weeks and months:** click one to see its whole city, and again to go back.
-- **Open work:** your open MRs or PRs stand on the roofs, and in a list below the city: scaffolds are drafts, cranes are open, a light means that checks are running, and flames that they failed. A fire truck comes when they pass again. A repository with open work has a building even without a merge. It only appears in your own city, not on past dates. The app asks for your 30 most recently updated open MRs or PRs every two minutes while the window is open, and saves nothing.
+- **Open work:** your open MRs or PRs stand on the roofs, and in a list below the city: new floors are drafts, cranes are open, a light means that checks are running, and flames that they failed. A fire truck comes when they pass again. A repository with open work has a building even without a merge. It only appears in your own city, not on past dates. The app asks for your 30 most recently updated open MRs or PRs every two minutes while the window is open, and saves nothing.
 - **Goals:** daily and monthly ones, behind the trophy button. Reaching one sets off fireworks, and monthly goals unlock building skins for good.
 - **Cinema:** replay the day, week or month merge by merge, behind the play button, and save it as a GIF in your home folder. The GIF has dates and totals, but no names of repositories or people.
 - **Day and night:** the sky follows your clock: dawn from 5:00, day from 7:00, dusk from 17:00, night from 19:00.
@@ -144,7 +144,7 @@ To compare with and without, `slop-meter --mock` uses the same settings on made-
 ## What counts
 
 - **MRs and PRs:** everything you authored that was merged, promotions included. The team and company cities count everyone's.
-- **Lines:** added plus deleted, without lockfiles, vendored, generated, snapshot and fixture files, or `env/*` and `build/*` promotions. An MR or PR with a merge commit among its latest 100 commits counts as one without lines, because the merge brings in work from elsewhere.
+- **Lines:** added plus deleted, without lockfiles, vendored, generated, snapshot and fixture files, or promotions from the default branch or `env/stg`. An MR or PR with a merge commit among its latest 100 commits counts as one without lines, because the merge brings in work from elsewhere.
 - **Building heights** are on a logarithmic scale.
 - **Weeks** start on Sunday.
 

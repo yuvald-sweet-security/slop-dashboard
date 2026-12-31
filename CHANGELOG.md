@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **What's new:** after an update, the window shows once what changed.
+- **Drafts:** they are new floors going up on the roof, instead of scaffolds.
 
 ## 0.6.0 - 2026-12-31
 
