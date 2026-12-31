@@ -8,7 +8,7 @@
 - **Ghost town:** idle buildings now crumble: first a chipped edge, then more and more, until a shell is left after two months. After 90 days the lot is empty again.
 - **Ghost town:** only the five repositories where you merged the most are shown, among those that nobody changed for a week, on free lots at the edge of the city, and the more you merged there, the taller they are. Turn it on with `ghost_town`.
 - **Building sizes:** repositories with few changed lines get a proper small building instead of a flat slab.
-- **Ad plane:** every two minutes, a plane tows a banner over the city. It may even advertise your colleagues. Turn it on with `ad_plane`.
+- **Ad plane:** every two minutes, a plane tows a banner over the city. If you have a team or company, some of the ads name your colleagues.
 
 ## 0.7.0 - 2026-12-31
 

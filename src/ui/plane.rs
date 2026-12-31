@@ -6,34 +6,35 @@ use crate::ads::Ads;
 /// Between the starts of two flights, and before the first one.
 const EVERY: Duration = Duration::from_secs(120);
 const FIRST: Duration = Duration::from_secs(20);
-/// The style sheet has the same length.
-const FLIGHT: Duration = Duration::from_secs(26);
 
 /// A plane that tows an ad over the city every now and then.
 #[component]
 pub(super) fn Plane(ads: ReadSignal<Ads>) -> Element {
-    let mut ad = use_signal(|| None::<String>);
+    // With the number of the flight.
+    let mut flight = use_signal(|| None::<(usize, String)>);
     use_future(move || async move {
-        let mut last = String::new();
+        let (mut number, mut last) = (0, String::new());
         tokio::time::sleep(FIRST).await;
         loop {
-            let random = RandomState::new().build_hasher().finish();
-            last = ads.peek().pick(random, &last);
-            ad.set(Some(last.clone()));
-            tokio::time::sleep(FLIGHT).await;
-            ad.set(None);
-            tokio::time::sleep(EVERY - FLIGHT).await;
+            // The page stops the animation while nobody can see it, so the last plane may still be there.
+            if flight.peek().is_none() {
+                let random = RandomState::new().build_hasher().finish();
+                last = ads.peek().pick(random, &last);
+                number += 1;
+                flight.set(Some((number, last.clone())));
+            }
+            tokio::time::sleep(EVERY).await;
         }
     });
     rsx! {
-        if let Some(ad) = ad() {
-            Flight { ad }
+        if let Some((number, ad)) = flight() {
+            Flight { key: "{number}", ad, onend: move |_| flight.set(None) }
         }
     }
 }
 
 #[component]
-fn Flight(ad: String) -> Element {
+fn Flight(ad: String, onend: EventHandler<()>) -> Element {
     // Letters that move on their own would mix up text from right to left.
     let waves = ad.chars().all(|c| c < '\u{590}' || c == '™');
     let pieces: Vec<String> = if waves {
@@ -43,6 +44,8 @@ fn Flight(ad: String) -> Element {
     };
     rsx! {
         div { class: "plane", "aria-hidden": "true",
+            // Nothing else in here ends.
+            onanimationend: move |_| onend.call(()),
             b {
                 for (i , piece) in pieces.into_iter().enumerate() {
                     i { key: "{i}", style: "--i:{i}", "{piece}" }
@@ -62,15 +65,5 @@ fn Flight(ad: String) -> Element {
                 ellipse { class: "propeller", cx: "137", cy: "30", rx: "2", ry: "17", fill: "#eceaf6" }
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_style_sheet_flies_as_long_as_the_plane_is_there() {
-        assert!(CSS.contains(&format!("animation:fly {}s", FLIGHT.as_secs())));
     }
 }

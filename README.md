@@ -104,6 +104,7 @@ slop-meter --date 2026-12-21
 - **Demolition crew:** a wrecking ball swings on a building whose open MR or PR has at least 250 net deletions, until it is merged or closed. Click it to open the MR or PR.
 - **Goals:** daily, monthly and lasting ones, behind the trophy button. Reaching one sets off fireworks. Monthly goals unlock building skins. The 20 lasting goals count your last 400 days, are reached once and for all, and unlock hats and scarves for the buildings, other cranes, wrecking balls and cars, something for the top of the tower, and plants for empty lots. Choose what to wear below the goals: one of each kind. Roofs with open work or a person on them stay without a hat.
 - **Cinema:** replay the day, week or month merge by merge, behind the play button, and save it as a GIF in your home folder. The GIF has dates and totals, but no names of repositories or people.
+- **Ad plane:** every two minutes, a plane tows an ad over the city. Some ads name people from your team or company by their full names, also over your own city: anyone who merged something in the last 40 days can run for president, and those who merged the most lines in the last week get their slop advertised. The app asks the forge for these names while the window is open and doesn't store them. Without a team or company, only the other ads fly. The plane stays on the ground if your system is set to reduce motion.
 - **Day and night:** the sky follows your clock: dawn from 5:00, day from 7:00, dusk from 17:00, night from 19:00.
 
 ## Team and company
@@ -185,7 +186,6 @@ district_wars = true
 team_management = true
 company_hq = true
 developer_profiles = true
-ad_plane = true
 ```
 
 | | |
@@ -194,7 +194,6 @@ ad_plane = true
 | `district_wars` | Open Company → District Wars. Each weekly district starts with one tile while space remains. Remaining tiles go to the highest merges per active author divided by one plus tiles held. Click a territory or district to inspect its score. |
 | `team_management` | Open Company → Teams to rename groups, create local teams, assign contributors or exclude them. Suggestions require at least five cached company merges and 80% in one group. The most specific matching group wins. Company groups that you add later become teams too, except ones that you removed here. Save teams to apply edits. Only confirmed contributors count toward Company League team scores and District Wars, across all company repositories. Individual awards and the Team scope retain their original rules. The app keeps names and assignments in a local teams JSON file per forge and host. |
 | `company_hq` | Includes team management and replaces the Company tower with clickable team floors. Select a floor to review its roster. Enable District Wars separately for its floor. |
-| `ad_plane` | Every two minutes, a plane tows an ad over the city. Some ads name people from your team or company by their full names, also over your own city: anyone who merged something in the last 40 days can run for president, and those who merged the most lines in the last week get their slop advertised. The app asks the forge for these names while the window is open and doesn't store them. Without a team or company, only the other ads fly. It stays on the ground if your system is set to reduce motion. |
 | `developer_profiles` | Use Profiles or click a rooftop resident in Team or Company to compare monthly cities and weekly totals.  |
 
 When everything is inside one group, every repository gets a color. With more than ten, colors repeat, but never next to each other.

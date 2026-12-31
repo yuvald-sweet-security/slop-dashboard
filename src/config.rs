@@ -28,7 +28,6 @@ pub struct Experiments {
     pub district_wars: bool,
     pub team_management: bool,
     pub company_hq: bool,
-    pub ad_plane: bool,
     // Older files may have these here. `Config::crowd` takes them.
     #[serde(skip_serializing)]
     pub team: Vec<String>,
@@ -37,6 +36,8 @@ pub struct Experiments {
     // Older files may still have these. They do nothing.
     #[serde(skip_serializing)]
     pub achievements: IgnoredAny,
+    #[serde(skip_serializing)]
+    pub ad_plane: IgnoredAny,
     #[serde(skip_serializing)]
     pub ai_factories: IgnoredAny,
     #[serde(skip_serializing)]
@@ -145,7 +146,7 @@ mod tests {
     fn settings_from_older_versions_do_nothing() {
         for flag in [true, false] {
             let text = format!(
-                "[experiments]\nachievements = {flag}\nai_factories = {flag}\ncinema = {flag}\nclickable_periods = {flag}\nday_and_night = {flag}\ndemolition_crew = {flag}\nhall_of_fame = {flag}\nleague = {flag}\nliving_city = {flag}"
+                "[experiments]\nachievements = {flag}\nad_plane = {flag}\nai_factories = {flag}\ncinema = {flag}\nclickable_periods = {flag}\nday_and_night = {flag}\ndemolition_crew = {flag}\nhall_of_fame = {flag}\nleague = {flag}\nliving_city = {flag}"
             );
             let config: Config = toml::from_str(&text).unwrap();
             assert_eq!(config, Config::default());
@@ -197,7 +198,6 @@ mod tests {
                 (e.ghost_town, "ghost_town"),
                 (e.developer_profiles, "developer_profiles"),
                 (e.district_wars, "district_wars"),
-                (e.ad_plane, "ad_plane"),
             ]
             .into_iter()
             .filter_map(|(on, name)| on.then_some(name))

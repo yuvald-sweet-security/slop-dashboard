@@ -249,26 +249,23 @@ pub fn page(shell: Shell) -> Element {
         input.forge,
         use_memo(move || {
             let store = everyone.read();
-            let host = store.host.clone().filter(|_| experiments.read().ad_plane)?;
+            let host = store.host.clone()?;
             let logins = store.mrs.iter().filter_map(|m| m.author.clone());
             Some((host, logins.collect()))
         }),
     );
     let ads = use_memo(move || {
-        if !experiments.read().ad_plane {
-            return None;
-        }
         let (store, crowd) = (everyone.read(), crowd.read());
         let mrs = store.mrs.iter().filter(|m| match scope() {
             Scope::Mine => true,
             scope => within(&m.repo, scope.groups(&crowd)),
         });
         let now = now.read().timestamp().as_second();
-        Some(if store.host.is_none() {
+        if store.host.is_none() {
             Ads::new(mrs, &mock::names(), now)
         } else {
             Ads::new(mrs, &names.read(), now)
-        })
+        }
     });
 
     let mut revision = use_signal(|| 0u64);

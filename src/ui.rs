@@ -103,8 +103,7 @@ pub struct Extras {
     pub district_wars: bool,
     pub company_hq: bool,
     pub ghost_town: bool,
-    /// What the plane advertises, if there is one.
-    pub ads: Option<crate::ads::Ads>,
+    pub ads: crate::ads::Ads,
     pub daytime: Daytime,
     /// The ones to choose from. Empty without a choice.
     pub scopes: Vec<Scope>,
@@ -193,9 +192,7 @@ pub fn Page(
             "data-waiting": waiting.then_some("true"),
             "data-skin": (extras.skin != Skin::Plain).then(|| extras.skin.name()),
             Sky { weather, daytime: extras.daytime }
-            if let Some(ads) = extras.ads {
-                plane::Plane { ads }
-            }
+            plane::Plane { ads: extras.ads }
             if !extras.party.is_empty() {
                 for (i , (x , y , color , delay)) in BURSTS.iter().enumerate() {
                     div { key: "{i}", class: "burst", style: "left:{x}%;top:{y}%;color:{color};animation-delay:{delay}s" }
@@ -1007,7 +1004,7 @@ mod tests {
             company_hq: false,
             honors: Vec::new(),
             ghost_town: false,
-            ads: None,
+            ads: Default::default(),
             daytime: Daytime::Day,
             scopes: vec![Scope::Mine, Scope::Company],
             scope: Scope::Mine,
