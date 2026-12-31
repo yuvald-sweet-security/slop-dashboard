@@ -8,9 +8,10 @@ use std::time::Duration;
 use dioxus::desktop::tao::dpi::LogicalSize;
 use dioxus::desktop::{Config, WindowBuilder, use_window};
 use dioxus::prelude::*;
-use jiff::{Zoned, civil::Date};
+use jiff::{Timestamp, Zoned, civil::Date};
 use tokio::sync::watch;
 
+use crate::activity::{self, Activity};
 use crate::changelog::{self, Release};
 use crate::config::{Crowd, Experiments, within};
 use crate::forge::Forge;
@@ -33,6 +34,10 @@ const NEWS: &str = "news ";
 const CROWD: &str = "crowd ";
 /// How often to look at the open MRs or PRs.
 const WORK_INTERVAL: Duration = Duration::from_secs(2 * 60);
+/// How often to look whether it is time to ask about repositories again.
+const ACTIVITY_INTERVAL: Duration = Duration::from_secs(10 * 60);
+/// Pause between questions about repositories.
+const ACTIVITY_PAUSE: Duration = Duration::from_secs(3);
 /// How long the fireworks take.
 const PARTY: Duration = Duration::from_secs(12);
 
@@ -228,6 +233,32 @@ fn use_work(forge: Forge, host: Memo<Option<Option<String>>>) -> Signal<Option<W
     work
 }
 
+/// When anyone last changed the repositories in `wanted`, which has the host and their IDs.
+fn use_activity(forge: Forge, wanted: Memo<Option<(String, Vec<String>)>>) -> Signal<Activity> {
+    let mut activity = use_signal(Activity::default);
+    use_resource(move || async move {
+        let Some((host, ids)) = wanted() else { return };
+        loop {
+            let due = activity.peek().due(&ids, Timestamp::now().as_second());
+            for batch in due.chunks(activity::BATCH) {
+                let (server, asked) = (host.clone(), batch.to_vec());
+                let fetch = move || activity::fetch(forge, &server, &asked);
+                match tokio::task::spawn_blocking(fetch).await {
+                    Ok(Ok(found)) => {
+                        let now = Timestamp::now().as_second();
+                        activity.write().learn(batch, &found, now);
+                    }
+                    Ok(Err(e)) => eprintln!("couldn't look for idle repositories: {e:?}"),
+                    Err(e) => eprintln!("couldn't look for idle repositories: {e}"),
+                }
+                tokio::time::sleep(ACTIVITY_PAUSE).await;
+            }
+            tokio::time::sleep(ACTIVITY_INTERVAL).await;
+        }
+    });
+    activity
+}
+
 /// Gives the agent the progress to save.
 fn save(progress: &Progress) {
     if let Ok(json) = serde_json::to_string(progress) {
@@ -288,15 +319,40 @@ fn App() -> Element {
         }
     });
 
+    let activity = use_activity(
+        input.forge,
+        use_memo(move || {
+            let store = store.read();
+            let host = store
+                .host
+                .clone()
+                .filter(|_| experiments.read().ghost_town)?;
+            let now = now.read().timestamp().as_second();
+            Some((host, activity::candidates(&store.mrs, now)))
+        }),
+    );
+    // Made-up history has no host.
+    let activity = use_memo(move || {
+        let store = store.read();
+        if !experiments.read().ghost_town {
+            Activity::default()
+        } else if store.host.is_none() {
+            mock::activity(&store)
+        } else {
+            activity()
+        }
+    });
+
     let mut revision = use_signal(|| 0u64);
     let dashboard = use_memo(move || {
         let experiments = experiments.read();
         let crowd = crowd.read();
+        let activity = activity.read();
+        let mine = store.read();
         let groups = match scope() {
             Scope::Mine => {
-                let store = store.read();
-                return Dashboard::new(&store.mrs, store.covered_from, &now.read(), date())
-                    .with_dormant(&store.mrs, experiments.ghost_town);
+                return Dashboard::new(&mine.mrs, mine.covered_from, &now.read(), date())
+                    .with_dormant(&mine.mrs, None, &activity);
             }
             Scope::Team => &crowd.team,
             Scope::Company => &crowd.company,
@@ -305,7 +361,7 @@ fn App() -> Element {
         let mrs = store.mrs.iter().filter(|m| within(&m.repo, groups));
         let mrs: Vec<_> = mrs.cloned().collect();
         let mut dashboard = Dashboard::of_team(&mrs, store.covered_from, &now.read(), date())
-            .with_dormant(&mrs, experiments.ghost_town);
+            .with_dormant(&mine.mrs, Some(groups), &activity);
         if (experiments.team_management || experiments.company_hq)
             && scope() == Scope::Company
             && store.synced_to.is_some()

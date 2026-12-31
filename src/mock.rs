@@ -1,10 +1,12 @@
 //! Made-up history for `--mock`, which runs the app without a network or stored data.
 
+use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
 use jiff::Timestamp;
 
+use crate::activity::{self, Activity};
 use crate::config::Crowd;
 use crate::sites::{Site, State};
 use crate::stats::Mr;
@@ -31,7 +33,7 @@ const REPOS: [&str; 16] = [
     "suburbs/streetlight",
 ];
 
-/// Repositories that nobody works on anymore, with the days since the last merge.
+/// Repositories where the user has no recent merges, with the days since the last one.
 const IDLE: [(&str, i64); 4] = [
     ("harbor/cannery", 39),
     ("downtown/disco", 33),
@@ -98,6 +100,23 @@ fn idle(now: i64) -> impl Iterator<Item = Mr> {
                 author: Some("builder1".into()),
             })
         })
+}
+
+/// Stands in for `activity::fetch`. Someone else still works on the first idle one.
+pub fn activity(store: &Store) -> Activity {
+    let now = Timestamp::now().as_second();
+    let mut activity = Activity::default();
+    for known in activity::popular(&store.mrs) {
+        let busy = known.id == IDLE[0].0;
+        let last = if busy { now } else { known.last };
+        let id = known.id.to_string();
+        activity.learn(
+            std::slice::from_ref(&id),
+            &HashMap::from([(id.clone(), last)]),
+            now,
+        );
+    }
+    activity
 }
 
 /// Replaces the groups of the config file with made-up ones, if it has any.

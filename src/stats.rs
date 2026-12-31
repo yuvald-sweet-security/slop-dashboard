@@ -8,7 +8,9 @@ use jiff::civil::Date;
 use jiff::{ToSpan, Zoned, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 
+use crate::activity::{self, Activity};
 use crate::city::COLORS;
+use crate::config::within;
 use crate::ruins;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -345,7 +347,7 @@ fn week_start(date: Date) -> Date {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dashboard {
     pub office: Option<crate::teams::Office>,
-    /// Repositories that crumble, and the days since their last merge.
+    /// Repositories that crumble, and the days since anyone changed them.
     pub dormant: Vec<(String, u64)>,
     pub names: Names,
     pub groups: Groups,
@@ -373,12 +375,15 @@ impl Dashboard {
         Self::build(mrs, Groups::inside_shared(mrs), covered_from, now, date)
     }
 
-    /// Finds the repositories that got the most merges among those without a recent one.
-    pub fn with_dormant(mut self, history: &[Mr], enabled: bool) -> Self {
+    /// Finds the repositories where the user merged the most, among those that nobody changed lately.
+    /// `groups` limits them to some groups.
+    pub fn with_dormant(
+        mut self,
+        mine: &[Mr],
+        groups: Option<&[String]>,
+        activity: &Activity,
+    ) -> Self {
         const MOST: usize = 5;
-        if !enabled {
-            return self;
-        }
         let zone = TimeZone::system();
         let as_date = |seconds| {
             let time = jiff::Timestamp::from_second(seconds).ok()?;
@@ -387,26 +392,17 @@ impl Dashboard {
         let Some(day) = as_date(self.starts[0]) else {
             return self;
         };
-        let end = start_of(day.saturating_add(1.day()), &zone);
-        // The number of merges and the time of the last one.
-        let mut repos: HashMap<&str, (usize, i64)> = HashMap::new();
-        for m in history.iter().filter(|m| m.merged_at < end) {
-            let (merges, last) = repos.entry(&m.repo).or_default();
-            *merges += 1;
-            *last = m.merged_at.max(*last);
-        }
-        let mut idle: Vec<_> = repos
-            .into_iter()
-            .filter_map(|(repo, (merges, last))| {
+        let known = activity::popular(mine).into_iter();
+        let idle = known
+            .filter(|k| groups.is_none_or(|groups| within(k.repo, groups)))
+            .filter_map(|k| {
+                let last = activity.last(k.id)?.max(k.last);
                 let days = day.since(as_date(last)?).ok()?.get_days().try_into().ok()?;
                 ruins::AGES
                     .contains(&days)
-                    .then_some((merges, last, repo, days))
-            })
-            .collect();
-        idle.sort_unstable_by(|a, b| b.cmp(a));
-        let top = idle.into_iter().take(MOST);
-        self.dormant = top.map(|(.., repo, days)| (repo.into(), days)).collect();
+                    .then(|| (k.repo.to_string(), days))
+            });
+        self.dormant = idle.take(MOST).collect();
         self
     }
 
