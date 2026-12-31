@@ -375,7 +375,7 @@ impl Dashboard {
 
     /// Finds the repositories that got the most merges among those without a recent one.
     pub fn with_dormant(mut self, history: &[Mr], enabled: bool) -> Self {
-        const MOST: usize = 3;
+        const MOST: usize = 5;
         if !enabled {
             return self;
         }

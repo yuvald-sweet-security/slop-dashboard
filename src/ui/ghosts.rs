@@ -58,7 +58,7 @@ fn stale_lots_leave_totals_alone() {
 }
 
 #[test]
-fn only_the_three_with_the_most_merges_crumble() {
+fn only_the_five_with_the_most_merges_crumble() {
     let now: jiff::Zoned = "2026-12-30T12:00[UTC]".parse().unwrap();
     let mut history = Vec::new();
     // Merges and days since the last one.
@@ -68,6 +68,8 @@ fn only_the_three_with_the_most_merges_crumble() {
         ("a/much", 9, 60),
         ("a/more", 7, 8),
         ("a/some", 5, 45),
+        ("a/few", 4, 70),
+        ("a/two", 2, 50),
         ("a/once", 1, 10),
     ] {
         history.extend((0..merges).map(|i| Mr {
@@ -78,12 +80,18 @@ fn only_the_three_with_the_most_merges_crumble() {
     }
     history.sort_by_key(|m| m.merged_at);
     let d = Dashboard::new(&history, None, &now, None).with_dormant(&history, true);
-    let expected = [("a/much", 60), ("a/more", 8), ("a/some", 45)];
+    let expected = [
+        ("a/much", 60),
+        ("a/more", 8),
+        ("a/some", 45),
+        ("a/few", 70),
+        ("a/two", 50),
+    ];
     assert_eq!(d.dormant, expected.map(|(r, days)| (r.to_string(), days)));
     let ruins = |p| {
         let city = city(&d, p, &[], Look::default());
         city.buildings.iter().filter(|b| b.ruin.is_some()).count()
     };
     // One of them has merges in the month.
-    assert_eq!((ruins(Period::Day), ruins(Period::Month)), (3, 2));
+    assert_eq!((ruins(Period::Day), ruins(Period::Month)), (5, 4));
 }
