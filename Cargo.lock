@@ -3819,7 +3819,7 @@ dependencies = [
 
 [[package]]
 name = "slop-meter"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "dioxus",
  "dioxus-ssr",

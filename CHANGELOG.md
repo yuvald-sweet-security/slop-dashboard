@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 - 2026-12-31
 
 - **Team and Company:** see the city of everyone's merges in your team or company. Click Team or Company at the top and choose your groups; the app lists the ones you are in. It fetches others' merges only after that.
 - **League:** the team and company cities now always show who merged the most, on the roofs and behind the podium button. The `league` setting is gone. The app fetches the last 40 days of those merges again if it doesn't have the names yet.
