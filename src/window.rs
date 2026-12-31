@@ -12,7 +12,7 @@ use jiff::{Zoned, civil::Date};
 use tokio::sync::watch;
 
 use crate::changelog::{self, Release};
-use crate::config::{Experiments, within};
+use crate::config::{Crowd, Experiments, within};
 use crate::forge::Forge;
 use crate::goals::{Goals, Progress};
 use crate::stats::Dashboard;
@@ -30,6 +30,7 @@ const EXPERIMENTS: &str = "experiments ";
 const EVERYONE: &str = "everyone ";
 const PROGRESS: &str = "progress ";
 const NEWS: &str = "news ";
+const CROWD: &str = "crowd ";
 /// How often to look at the open MRs or PRs.
 const WORK_INTERVAL: Duration = Duration::from_secs(2 * 60);
 /// How long the fireworks take.
@@ -62,6 +63,17 @@ pub fn experiments_line(experiments: &Experiments) -> String {
     format!("{EXPERIMENTS}{json}")
 }
 
+/// The line with the groups of the team and the company. The window prints the same line when the user chooses.
+pub fn crowd_line(crowd: &Crowd) -> String {
+    let json = serde_json::to_string(crowd).unwrap_or_default();
+    format!("{CROWD}{json}")
+}
+
+/// The groups from a `crowd_line`.
+pub fn read_crowd(line: &str) -> Option<Crowd> {
+    serde_json::from_str(line.strip_prefix(CROWD)?).ok()
+}
+
 /// The line with everyone's merges, as JSON.
 pub fn everyone_line(json: &str) -> String {
     format!("{EVERYONE}{json}")
@@ -91,6 +103,7 @@ struct Input {
     oled: watch::Receiver<bool>,
     weather: watch::Receiver<Weather>,
     experiments: watch::Receiver<Experiments>,
+    crowd: watch::Receiver<Crowd>,
     progress: watch::Receiver<Option<Progress>>,
     news: watch::Receiver<Vec<Release>>,
 }
@@ -104,6 +117,7 @@ pub fn run(forge: Forge) -> ExitCode {
     let (oled_tx, oled) = watch::channel(false);
     let (weather_tx, weather) = watch::channel(Weather::default());
     let (experiments_tx, experiments) = watch::channel(Experiments::default());
+    let (crowd_tx, crowd) = watch::channel(Crowd::default());
     let (progress_tx, progress) = watch::channel(None);
     let (news_tx, news) = watch::channel(Vec::new());
     let _ = INPUT.set(Input {
@@ -115,6 +129,7 @@ pub fn run(forge: Forge) -> ExitCode {
         oled,
         weather,
         experiments,
+        crowd,
         progress,
         news,
     });
@@ -128,6 +143,8 @@ pub fn run(forge: Forge) -> ExitCode {
                 let _ = oled_tx.send(on == "true");
             } else if let Some(name) = line.strip_prefix(WEATHER) {
                 let _ = weather_tx.send(Weather::from_name(name).unwrap_or_default());
+            } else if let Some(crowd) = read_crowd(&line) {
+                let _ = crowd_tx.send(crowd);
             } else if let Some(seen) = line.strip_prefix(NEWS) {
                 let _ = news_tx.send(changelog::since(seen));
             } else if let Some(json) = line.strip_prefix(EXPERIMENTS) {
@@ -214,9 +231,14 @@ fn use_work(forge: Forge, host: Memo<Option<Option<String>>>) -> Signal<Option<W
 /// Gives the agent the progress to save.
 fn save(progress: &Progress) {
     if let Ok(json) = serde_json::to_string(progress) {
-        let mut out = std::io::stdout();
-        let _ = writeln!(out, "{}", progress_line(&json)).and_then(|()| out.flush());
+        tell(&progress_line(&json));
     }
+}
+
+/// Sends a line to the agent.
+fn tell(line: &str) {
+    let mut out = std::io::stdout();
+    let _ = writeln!(out, "{line}").and_then(|()| out.flush());
 }
 
 #[component]
@@ -229,6 +251,8 @@ fn App() -> Element {
     let weather = use_latest(&input.weather);
     let experiments = use_latest(&input.experiments);
     let mut news = use_latest(&input.news);
+    let mut crowd = use_latest(&input.crowd);
+    let mut known_groups = use_signal(|| None::<Vec<String>>);
     let mut progress = use_latest(&input.progress);
     let mut date = use_signal(|| *input.show.borrow());
     let mut now = use_signal(Zoned::now);
@@ -267,14 +291,15 @@ fn App() -> Element {
     let mut revision = use_signal(|| 0u64);
     let dashboard = use_memo(move || {
         let experiments = experiments.read();
+        let crowd = crowd.read();
         let groups = match scope() {
             Scope::Mine => {
                 let store = store.read();
                 return Dashboard::new(&store.mrs, store.covered_from, &now.read(), date())
                     .with_dormant(&store.mrs, experiments.ghost_town);
             }
-            Scope::Team => &experiments.team,
-            Scope::Company => &experiments.company,
+            Scope::Team => &crowd.team,
+            Scope::Company => &crowd.company,
         };
         let store = everyone.read();
         let mrs = store.mrs.iter().filter(|m| within(&m.repo, groups));
@@ -332,13 +357,6 @@ fn App() -> Element {
     );
     let extras = use_memo(move || {
         let experiments = experiments.read();
-        let mut scopes = vec![Scope::Mine];
-        if !experiments.team.is_empty() {
-            scopes.push(Scope::Team);
-        }
-        if !experiments.company.is_empty() {
-            scopes.push(Scope::Company);
-        }
         Extras {
             work: work(),
             league: experiments.league,
@@ -355,7 +373,9 @@ fn App() -> Element {
                 .collect(),
             ghost_town: experiments.ghost_town,
             daytime: Daytime::at(now.read().hour()),
-            scopes: if scopes.len() > 1 { scopes } else { Vec::new() },
+            scopes: vec![Scope::Mine, Scope::Team, Scope::Company],
+            crowd: crowd(),
+            known_groups: known_groups(),
             scope: scope(),
             goals: goals(),
             skin: progress.read().as_ref().map(|p| p.skin).unwrap_or_default(),
@@ -367,6 +387,39 @@ fn App() -> Element {
             onnews: move |_| news.set(Vec::new()),
             onteams:move |_|revision+=1,
             onscope: move |chosen| scope.set(chosen),
+            onlist: move |_| {
+                let (host, made_up) = {
+                    let store = store.peek();
+                    // Before the first sync there is no host either.
+                    (store.host.clone(), store.host.is_none() && store.synced_to.is_some())
+                };
+                async move {
+                    let list = move || {
+                        if made_up {
+                            return mock::groups();
+                        }
+                        let host = host.map_or_else(|| input.forge.host(), Ok);
+                        host.and_then(|host| input.forge.groups(&host))
+                            .unwrap_or_else(|e| {
+                                eprintln!("couldn't list the groups: {e:?}");
+                                Vec::new()
+                            })
+                    };
+                    let found = tokio::task::spawn_blocking(list).await;
+                    known_groups.set(Some(found.unwrap_or_default()));
+                }
+            },
+            onjoin: move |(chosen, groups): (Scope, Vec<String>)| {
+                let mut latest = crowd();
+                match chosen {
+                    Scope::Mine => return,
+                    Scope::Team => latest.team = groups,
+                    Scope::Company => latest.company = groups,
+                }
+                tell(&crowd_line(&latest));
+                crowd.set(latest);
+                scope.set(chosen);
+            },
             onskin: move |skin| {
                 let mut latest = progress().unwrap_or_default();
                 latest.skin = skin;

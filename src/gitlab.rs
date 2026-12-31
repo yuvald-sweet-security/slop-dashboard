@@ -2,6 +2,7 @@
 
 use jiff::Timestamp;
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::forge::{Details, FileStat, Page, PageInfo, Problem, count, parse, run};
 use crate::stats::Mr;
@@ -24,6 +25,23 @@ pub fn host() -> Result<String, Problem> {
     } else {
         host
     })
+}
+
+/// The full paths of the groups that the user is in.
+pub fn groups(host: &str) -> Result<Vec<String>, Problem> {
+    let query = "query={ currentUser { groups(first: 100) { nodes { fullPath } } } }";
+    parse_groups(&run(
+        "glab",
+        &["api", "graphql", "--hostname", host, "-f", query],
+    )?)
+}
+
+fn parse_groups(body: &[u8]) -> Result<Vec<String>, Problem> {
+    let data = parse::<Value>(body)?.unwrap_or_default();
+    let nodes = data.pointer("/currentUser/groups/nodes");
+    let nodes = nodes.and_then(Value::as_array).ok_or(Problem::LoggedOut)?;
+    let names = nodes.iter().filter_map(|n| n["fullPath"].as_str());
+    Ok(names.map(String::from).collect())
 }
 
 pub fn fetch_page(
@@ -147,6 +165,14 @@ fn to_mr(node: Node) -> Option<Mr> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_the_groups_of_the_user() {
+        let body = br#"{"data":{"currentUser":{"groups":{"nodes":[{"fullPath":"mill"},{"fullPath":"mill/saw"}]}}}}"#;
+        assert_eq!(parse_groups(body).unwrap(), ["mill", "mill/saw"]);
+        let nobody = br#"{"data":{"currentUser":null}}"#;
+        assert_eq!(parse_groups(nobody), Err(Problem::LoggedOut));
+    }
 
     #[test]
     fn a_merge_commit_inside_means_no_lines() {

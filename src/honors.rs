@@ -1,5 +1,5 @@
 use crate::{
-    config::{Experiments, within},
+    config::{Crowd, within},
     league::{Award, League},
     stats::{Dashboard, Period, start_of},
     store::Store,
@@ -41,7 +41,7 @@ pub fn winners(d: &Dashboard) -> Vec<(String, String)> {
     out
 }
 
-pub fn archive(path: &Path, settings: &Experiments, store: &Store, now: &Zoned) -> Vec<Month> {
+pub fn archive(path: &Path, crowd: &Crowd, store: &Store, now: &Zoned) -> Vec<Month> {
     let mut months: Vec<Month> = match std::fs::read(path) {
         Ok(bytes) => match serde_json::from_slice(&bytes) {
             Ok(m) => m,
@@ -62,9 +62,9 @@ pub fn archive(path: &Path, settings: &Experiments, store: &Store, now: &Zoned) 
     let end = start_of(first, now.time_zone());
     let complete = store.covered_from.is_some_and(|v| v <= start)
         && store.synced_to.is_some_and(|v| v >= end)
-        && (store.host.is_none() || (store.details.authors && store.groups == settings.groups()));
+        && (store.host.is_none() || (store.details.authors && store.groups == crowd.groups()));
     let mut changed = false;
-    for (company, groups) in [(false, &settings.team), (true, &settings.company)] {
+    for (company, groups) in [(false, &crowd.team), (true, &crowd.company)] {
         if !complete || groups.is_empty() {
             continue;
         }
@@ -104,9 +104,9 @@ pub fn archive(path: &Path, settings: &Experiments, store: &Store, now: &Zoned) 
         m.host == store.host
             && m.groups
                 == if m.company {
-                    &settings.company
+                    &crowd.company
                 } else {
-                    &settings.team
+                    &crowd.team
                 }
                 .as_slice()
     });
@@ -118,15 +118,15 @@ pub fn archive(path: &Path, settings: &Experiments, store: &Store, now: &Zoned) 
 fn archive_requires_complete_history_and_survives_expiry() {
     let now: Zoned = "2026-12-02T12:00[UTC]".parse().unwrap();
     let path = std::env::temp_dir().join(format!("slop-awards-{}.json", std::process::id()));
-    let settings = Experiments {
+    let crowd = Crowd {
         company: vec!["downtown".into()],
         ..Default::default()
     };
     let full = crate::mock::everyone(now.timestamp());
     let mut partial = full.clone();
     partial.covered_from = None;
-    assert!(archive(&path, &settings, &partial, &now).is_empty());
-    let saved = archive(&path, &settings, &full, &now);
+    assert!(archive(&path, &crowd, &partial, &now).is_empty());
+    let saved = archive(&path, &crowd, &full, &now);
     assert_eq!(saved[0].label, "2026-11");
     assert!(
         saved[0]
@@ -134,6 +134,6 @@ fn archive_requires_complete_history_and_survives_expiry() {
             .iter()
             .any(|(award, _)| award == "Anti Slopper")
     );
-    assert_eq!(archive(&path, &settings, &partial, &now), saved);
+    assert_eq!(archive(&path, &crowd, &partial, &now), saved);
     std::fs::remove_file(path).unwrap();
 }

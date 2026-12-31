@@ -3,9 +3,12 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::panic::catch_unwind;
+use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use dioxus::desktop::tao::event::{Event, StartCause};
@@ -16,7 +19,7 @@ use dioxus::desktop::trayicon::menu::{
 use dioxus::desktop::trayicon::{Icon, TrayIcon, TrayIconBuilder};
 use jiff::{Timestamp, Zoned, civil::Date};
 
-use crate::config::Config;
+use crate::config::{Config, Crowd, Experiments};
 use crate::forge::{Details, Forge};
 use crate::stats::{Dashboard, compact, full};
 use crate::store::Store;
@@ -38,6 +41,8 @@ enum Msg {
     Everyone(Arc<str>),
     /// What the window wants to be remembered, as JSON.
     Progress(String),
+    /// The user chose other groups in the window.
+    Crowd(Crowd),
     Menu(MenuId),
     Open(Option<Date>),
     Update(update::Report),
@@ -61,13 +66,12 @@ pub enum Mode {
 
 /// `date` is the day to show first instead of today.
 pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> ExitCode {
+    let mut crowd = config.crowd();
     let Config {
-        city,
-        mut experiments,
-        ..
+        city, experiments, ..
     } = config;
     if mode == Mode::Mock {
-        mock::rename_groups(&mut experiments);
+        mock::rename_groups(&mut crowd);
     }
     let open = mode != Mode::Background;
     let dir = forge.dir(&if mode == Mode::Mock {
@@ -132,7 +136,6 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
     }));
 
     let (refresh, refreshes) = channel();
-    let mut refresh = vec![refresh];
     std::thread::spawn({
         let proxy = proxy.clone();
         let history = dir.join("history.json");
@@ -149,52 +152,17 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
             }
         }
     });
-    let groups = experiments.groups();
-    if !groups.is_empty() {
-        let (tx, refreshes) = channel();
-        refresh.push(tx);
-        let proxy = proxy.clone();
-        let history = dir.join("everyone.json");
-        let archive = experiments
-            .hall_of_fame
-            .then(|| (dir.join("hall-of-fame.json"), experiments.clone()));
-        let details = Details {
-            authors: experiments.developer_profiles
-                || experiments.league
-                || experiments.hall_of_fame
-                || experiments.district_wars
-                || experiments.team_management
-                || experiments.company_hq,
-        };
-        std::thread::spawn(move || {
-            let publish = |store: &Store| {
-                let mut enriched;
-                let data = if let Some((path, settings)) = &archive {
-                    enriched = store.clone();
-                    enriched.honors = crate::honors::archive(path, settings, store, &Zoned::now());
-                    &enriched
-                } else {
-                    store
-                };
-                match serde_json::to_string(data) {
-                    Ok(json) => {
-                        let line = window::everyone_line(&json).into();
-                        let _ = proxy.send_event(Msg::Everyone(line));
-                    }
-                    Err(e) => eprintln!("couldn't encode everyone's history: {e}"),
-                }
-            };
-            match mode {
-                Mode::Mock => publish(&mock::everyone(Timestamp::now())),
-                _ => sync::run(
-                    Plan::groups(forge, groups, details),
-                    history,
-                    refreshes,
-                    publish,
-                ),
-            }
-        });
-    }
+    let mut group_sync = None;
+    let mut sync_groups = {
+        let (dir, proxy) = (dir.clone(), proxy.clone());
+        let experiments = experiments.clone();
+        move |crowd: &Crowd| {
+            let old = group_sync.take();
+            group_sync = GroupSync::start(forge, mode, &dir, crowd, &experiments, &proxy, old);
+            group_sync.as_ref().map(|s| s.refresh.clone())
+        }
+    };
+    let mut group_refresh = sync_groups(&crowd);
 
     let (check, checks) = channel();
     if mode != Mode::Mock {
@@ -288,6 +256,17 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
                 if let Err(e) = std::fs::write(&progress_file, json) {
                     eprintln!("couldn't save the progress: {e}");
                 }
+            }
+            Event::UserEvent(Msg::Crowd(chosen)) => {
+                if mode != Mode::Mock
+                    && let Err(e) = chosen.save(&crowd, &platform::config_file())
+                {
+                    platform::alert(&format!("Slop Meter couldn't save your choice. {e}"));
+                }
+                crowd = chosen;
+                // Its thread only ends once nobody can ask it to refresh.
+                drop(group_refresh.take());
+                group_refresh = sync_groups(&crowd);
             }
             Event::UserEvent(Msg::Open(requested)) => {
                 date = requested;
@@ -400,7 +379,12 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
                 }
                 CHECK => drop(check.send(())),
                 UPDATE => drop(webbrowser::open(update::PAGE)),
-                SYNC => refresh.retain(|r| r.send(()).is_ok()),
+                SYNC => {
+                    let _ = refresh.send(());
+                    if let Some(refresh) = &group_refresh {
+                        let _ = refresh.send(());
+                    }
+                }
                 LOGIN => {
                     if let Some(tray) = &tray {
                         let on = tray.login.is_checked();
@@ -422,6 +406,7 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
                     Ok(tx) => {
                         let _ = tx.send(window::show_line(date).into());
                         let _ = tx.send(window::experiments_line(&experiments).into());
+                        let _ = tx.send(window::crowd_line(&crowd).into());
                         let saved = std::fs::read_to_string(&progress_file);
                         let _ = tx.send(window::progress_line(saved.unwrap_or_default().trim()).into());
                         let _ = tx.send(json.clone());
@@ -446,6 +431,83 @@ pub fn run(forge: Forge, mode: Mode, date: Option<Date>, config: Config) -> Exit
             }
         }
     })
+}
+
+/// The thread that fetches everyone's merges.
+struct GroupSync {
+    refresh: Sender<()>,
+    stop: Arc<AtomicBool>,
+    thread: JoinHandle<()>,
+}
+
+impl GroupSync {
+    /// Takes over from `old`, which may be in the middle of a sync. Does nothing without groups.
+    fn start(
+        forge: Forge,
+        mode: Mode,
+        dir: &Path,
+        crowd: &Crowd,
+        experiments: &Experiments,
+        proxy: &EventLoopProxy<Msg>,
+        old: Option<GroupSync>,
+    ) -> Option<Self> {
+        let old = old.map(|old| {
+            old.stop.store(true, Relaxed);
+            old.thread
+        });
+        let groups = crowd.groups();
+        if groups.is_empty() {
+            return None;
+        }
+        let (refresh, refreshes) = channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let history = dir.join("everyone.json");
+        let archive = experiments
+            .hall_of_fame
+            .then(|| (dir.join("hall-of-fame.json"), crowd.clone()));
+        let details = Details {
+            authors: experiments.developer_profiles
+                || experiments.league
+                || experiments.hall_of_fame
+                || experiments.district_wars
+                || experiments.team_management
+                || experiments.company_hq,
+        };
+        let plan = Plan::groups(forge, groups, details, stop.clone());
+        let proxy = proxy.clone();
+        let thread = std::thread::spawn(move || {
+            // Both write to the same file.
+            if let Some(old) = old {
+                let _ = old.join();
+            }
+            let publish = |store: &Store| {
+                let mut enriched;
+                let data = if let Some((path, crowd)) = &archive {
+                    enriched = store.clone();
+                    enriched.honors = crate::honors::archive(path, crowd, store, &Zoned::now());
+                    &enriched
+                } else {
+                    store
+                };
+                match serde_json::to_string(data) {
+                    Ok(json) => {
+                        let line = window::everyone_line(&json).into();
+                        let _ = proxy.send_event(Msg::Everyone(line));
+                    }
+                    Err(e) => eprintln!("couldn't encode everyone's history: {e}"),
+                }
+            };
+            match mode {
+                Mode::Mock => publish(&mock::everyone(Timestamp::now())),
+                _ => sync::run(plan, history, refreshes, publish),
+            }
+        });
+        Some(GroupSync {
+            refresh,
+            stop,
+            thread,
+        })
+    }
 }
 
 fn publish(store: &Store, proxy: &EventLoopProxy<Msg>) {
@@ -499,6 +561,8 @@ fn spawn_window(forge: Forge, proxy: &EventLoopProxy<Msg>) -> std::io::Result<Se
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                 if let Some(json) = window::read_progress(&line) {
                     let _ = proxy.send_event(Msg::Progress(json.into()));
+                } else if let Some(crowd) = window::read_crowd(&line) {
+                    let _ = proxy.send_event(Msg::Crowd(crowd));
                 }
             }
         });

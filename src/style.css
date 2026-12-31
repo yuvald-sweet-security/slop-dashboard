@@ -82,6 +82,7 @@ h1{font:500 clamp(17px,1.5cqw,26px)/1.3 var(--num)}
 .signs nav{display:flex;justify-content:center;gap:4px;margin-top:4px}
 .signs button{pointer-events:auto;padding:3px 12px;border-radius:99px;font-size:14px}
 .signs [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.signs small{margin-left:6px;padding:1px 7px;border:1px solid currentColor;border-radius:99px;font-size:11px;opacity:.75}
 .signs .back{margin-top:4px;text-decoration:underline;text-underline-offset:3px}
 .signs .party{max-width:34cqw;margin-top:10px;font:500 clamp(18px,1.9cqw,32px)/1.3 var(--num);color:#ffd894;text-shadow:0 0 14px #0a0d1c}
 .cards section{cursor:pointer}
@@ -241,6 +242,17 @@ td:first-child,th:first-child{text-align:left;padding-left:0}
 .war-map g:hover path{stroke:white}
 .war-legend{display:flex;flex-wrap:wrap;gap:10px}
 .war-legend button{border-bottom:3px solid;padding:8px}
+.join{width:min(560px,92vw)}
+.join p{margin-top:12px;color:var(--mute);font-size:14px}
+.choices{display:flex;flex-wrap:wrap;gap:8px;max-height:40vh;margin:16px 0;overflow:auto}
+.choices button{padding:6px 14px;border:1px solid var(--mute);border-radius:99px;color:#c3c6de}
+.choices button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.join label{display:block;color:var(--mute);font-size:14px}
+.join input{display:block;width:100%;margin-top:6px;padding:8px 12px;border:1px solid var(--rule);border-radius:8px;background:#161d39;color:var(--ink);font:inherit}
+.done{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:18px}
+.done p{margin:0}
+.done button{padding:7px 20px;border-radius:99px;background:var(--ink);color:var(--bg)}
+.done button:disabled{opacity:.35;cursor:default}
 .gallery select{margin:14px 0;padding:6px}
 /* Stays in the corner while the statues scroll. */
 .help{position:sticky;bottom:0;display:flex;flex-direction:column;align-items:flex-end;gap:8px;margin-top:14px;pointer-events:none}

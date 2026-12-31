@@ -106,6 +106,19 @@ slop-meter --date 2026-12-21
 - **Cinema:** replay the day, week or month merge by merge, behind the play button, and save it as a GIF in your home folder. The GIF has dates and totals, but no names of repositories or people.
 - **Day and night:** the sky follows your clock: dawn from 5:00, day from 7:00, dusk from 17:00, night from 19:00.
 
+## Team and company
+
+Click Team or Company at the top of the window to see the city of everyone's merges there. The first time, the app asks which groups make it up, and lists the GitLab groups or GitHub organizations that you are in. You can also type others: subgroups like `group/subgroup`, and single repositories on GitHub. Click the selected one again to change its groups.
+
+The app saves the answer at the top of `config.toml`, where you can also write it yourself:
+
+```toml
+team = ["my-group"]
+company = ["my-group", "another-group"]
+```
+
+The team and company cities count merges per repository. Features that use author logins request them when enabled. Their data covers the last 40 days and is updated every half hour. The first time, it can take several minutes to arrive.
+
 ## Experiments
 
 These features are off unless you turn them on at the end of `config.toml`. Quit the app and start it again after a change. This turns on all of them:
@@ -113,8 +126,6 @@ These features are off unless you turn them on at the end of `config.toml`. Quit
 ```toml
 [experiments]
 ghost_town = true
-team = ["my-group"]
-company = ["my-group", "another-group"]
 district_wars = true
 team_management = true
 company_hq = true
@@ -126,7 +137,6 @@ hall_of_fame = true
 | | |
 |---|---|
 | `ghost_town` | Retains idle lots in spare city space. Dark windows, cracks, vines, boards and damaged roofs reflect 7, 14, 30 and 60 days since a visible merge in the selected scope. Only cached history counts. Group history covers 40 days. |
-| `team`, `company` | Switch the city to everyone's merges in these GitLab groups or GitHub owners. Subgroups like `group/subgroup` work too, and so do single repositories on GitHub. |
 | `district_wars` | Open Company → District Wars. This requests and caches group author logins. Each weekly district starts with one tile while space remains. Remaining tiles go to the highest merges per active author divided by one plus tiles held. Click a territory or district to inspect its score. |
 | `team_management` | Open Company → Teams to rename groups, create local teams, assign contributors or exclude them. Suggestions require at least five cached company merges and 80% in one group. The most specific matching group wins. Save teams to apply edits. Only confirmed contributors count toward Company League team scores and District Wars, across all company repositories. Individual awards and the Team scope retain their original rules. The app requests author logins and keeps names and assignments in a local teams JSON file per forge and host. |
 | `company_hq` | Includes team management and replaces the Company tower with clickable team floors. Select a floor to review its roster. Enable District Wars and Hall of Fame separately for their floors. |
@@ -135,8 +145,6 @@ hall_of_fame = true
 | `hall_of_fame` | Monthly statues in Team and Company. The question mark explains the awards. Architect rewards the most credited merges. Tourist, Diplomat, Janitor and Anti Slopper follow the league rules. Ties share awards. The selected month is provisional. The app caches author logins and records winners in hall-of-fame.json only when sync covers the entire previous month. Months missed outside the 40-day cache cannot be reconstructed. To remove past awards, quit and delete the archive. |
 
 When everything is inside one group, every repository gets a color. With more than ten, colors repeat, but never next to each other.
-
-The team and company cities count merges per repository. Features that use author logins request them when enabled. Their data covers the last 40 days and is updated every half hour. The first time, it can take several minutes to arrive.
 
 In the league, a district's score is its merges per person. Tourist is for the most repositories, Diplomat for the most districts and Janitor for the most lines deleted on balance. Anti Slopper goes to the author with the fewest total added and deleted lines across their merges for the period. At least one credited merge is required, even if it counts for zero lines. Ties share the award. Bots take part too. The logins stay in `everyone.json` on your computer, and turning off all features that use logins removes them the next time the app syncs. Turning it on fetches the 40 days again.
 

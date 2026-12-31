@@ -1,6 +1,8 @@
 //! Keeps the store up to date without bursts of requests.
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
@@ -41,6 +43,8 @@ pub struct Plan {
     window: SignedDuration,
     history: SignedDuration,
     interval_secs: i64,
+    /// Set when other groups replace these. From then on nothing is fetched, saved or published.
+    stop: Arc<AtomicBool>,
 }
 
 impl Plan {
@@ -52,11 +56,17 @@ impl Plan {
             window: forge.window(),
             history: HISTORY,
             interval_secs: INTERVAL_SECS,
+            stop: Arc::default(),
         }
     }
 
     /// Everyone's merges in `groups`.
-    pub fn groups(forge: Forge, groups: Vec<String>, details: Details) -> Self {
+    pub fn groups(
+        forge: Forge,
+        groups: Vec<String>,
+        details: Details,
+        stop: Arc<AtomicBool>,
+    ) -> Self {
         Plan {
             forge,
             groups,
@@ -64,6 +74,7 @@ impl Plan {
             window: forge.group_window(),
             history: GROUP_HISTORY,
             interval_secs: GROUP_INTERVAL_SECS,
+            stop,
         }
     }
 }
@@ -99,6 +110,9 @@ pub fn run(plan: Plan, path: PathBuf, refresh: Receiver<()>, publish: impl Fn(&S
         let now = Timestamp::now();
         if now.as_second() >= due {
             let save = |store: &Store| {
+                if plan.stop.load(Relaxed) {
+                    return;
+                }
                 if let Err(e) = store.save(&path) {
                     eprintln!("couldn't save {}: {e}", path.display());
                 }
@@ -108,6 +122,9 @@ pub fn run(plan: Plan, path: PathBuf, refresh: Receiver<()>, publish: impl Fn(&S
             let result = forge.host().and_then(|host| {
                 store.set_source(&host, &plan.groups, plan.details);
                 let fetch = |after: Timestamp, before: Timestamp, cursor: Option<&str>| {
+                    if plan.stop.load(Relaxed) {
+                        return Err("stopped".to_string().into());
+                    }
                     group_page(&plan.groups, cursor, |group, cursor| {
                         forge.fetch_page(&host, group, after, before, cursor, plan.details)
                     })
@@ -339,7 +356,12 @@ mod tests {
 
     #[test]
     fn groups_keep_forty_days_and_catch_up_in_windows() {
-        let plan = Plan::groups(Forge::GitLab, vec!["a".into()], Details::default());
+        let plan = Plan::groups(
+            Forge::GitLab,
+            vec!["a".into()],
+            Details::default(),
+            Arc::default(),
+        );
         let mut store = Store::default();
         store.merge(vec![mr(1)]);
         let calls = RefCell::new(Vec::new());

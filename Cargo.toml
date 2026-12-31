@@ -15,6 +15,7 @@ jiff = { version = "0.2", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = { version = "0.8", default-features = false, features = ["parse"] }
+toml_edit = "0.20"
 tokio = { version = "1", features = ["rt", "sync", "time"] }
 webbrowser = "1"
 

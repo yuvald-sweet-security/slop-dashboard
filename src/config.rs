@@ -14,6 +14,8 @@ pub struct Config {
     pub forge: Forge,
     /// Where to take the weather from.
     pub city: Option<String>,
+    team: Vec<String>,
+    company: Vec<String>,
     pub experiments: Experiments,
 }
 
@@ -29,9 +31,10 @@ pub struct Experiments {
     pub district_wars: bool,
     pub team_management: bool,
     pub company_hq: bool,
-    /// Groups or owners whose merges, by anyone, make up the team's city.
+    // Older files may have these here. `Config::crowd` takes them.
+    #[serde(skip_serializing)]
     pub team: Vec<String>,
-    /// The same for the company.
+    #[serde(skip_serializing)]
     pub company: Vec<String>,
     // Older files may still have these. They do nothing.
     #[serde(skip_serializing)]
@@ -50,8 +53,16 @@ pub struct Experiments {
     pub living_city: IgnoredAny,
 }
 
-impl Experiments {
-    /// Everything to fetch for the team and the company, without groups inside other listed ones.
+/// The groups or owners whose merges, by anyone, make up the city of the team and of the company.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default)]
+pub struct Crowd {
+    pub team: Vec<String>,
+    pub company: Vec<String>,
+}
+
+impl Crowd {
+    /// Everything to fetch, without groups inside other listed ones.
     pub fn groups(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         let mut all: Vec<&String> = self.team.iter().chain(&self.company).collect();
@@ -62,6 +73,35 @@ impl Experiments {
             }
         }
         out
+    }
+
+    /// Writes what differs from `before` to the config file at `path`, and leaves the rest of the file as it is.
+    pub fn save(&self, before: &Crowd, path: &Path) -> Result<(), String> {
+        let failed = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+        let text = match std::fs::read_to_string(path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
+            text => text.map_err(|e| failed(&e))?,
+        };
+        let mut file: toml_edit::Document = text.parse().map_err(|e| failed(&e))?;
+        for (key, old, new) in [
+            ("team", &before.team, &self.team),
+            ("company", &before.company, &self.company),
+        ] {
+            if old != new {
+                file[key] = toml_edit::value(new.iter().collect::<toml_edit::Array>());
+                // Older versions had it there.
+                if let Some(old) = file
+                    .get_mut("experiments")
+                    .and_then(|e| e.as_table_like_mut())
+                {
+                    old.remove(key);
+                }
+            }
+        }
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| failed(&e))?;
+        }
+        std::fs::write(path, file.to_string()).map_err(|e| failed(&e))
     }
 }
 
@@ -75,6 +115,15 @@ pub fn within(path: &str, groups: &[String]) -> bool {
 }
 
 impl Config {
+    pub fn crowd(&self) -> Crowd {
+        let pick =
+            |new: &Vec<String>, old: &Vec<String>| if new.is_empty() { old } else { new }.clone();
+        Crowd {
+            team: pick(&self.team, &self.experiments.team),
+            company: pick(&self.company, &self.experiments.company),
+        }
+    }
+
     /// A missing file means the defaults.
     pub fn load(path: &Path) -> Result<Self, String> {
         let text = match std::fs::read_to_string(path) {
@@ -154,15 +203,12 @@ mod tests {
         };
         let default = Experiments::default();
         assert!(on(&default).is_empty());
-        assert!(default.groups().is_empty());
         let enabled = parse("[experiments]\nhall_of_fame = true").unwrap();
         assert_eq!(on(&enabled), ["hall_of_fame"]);
         let wire = serde_json::to_string(&enabled).unwrap();
         assert_eq!(serde_json::from_str::<Experiments>(&wire).unwrap(), enabled);
-        let mixed =
-            parse("[experiments]\nghost_town = false\nleague = true\nteam = [\"mill\"]").unwrap();
+        let mixed = parse("[experiments]\nghost_town = false\nleague = true").unwrap();
         assert_eq!(on(&mixed), ["league"]);
-        assert_eq!(mixed.groups(), ["mill"]);
         assert!(parse("[experiments]\nfireworks = true").is_err());
     }
 
@@ -181,14 +227,71 @@ mod tests {
     #[test]
     fn nested_groups_are_fetched_once() {
         let list = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
-        let experiments = Experiments {
+        let crowd = Crowd {
             team: list(&["town/mill", "port"]),
             company: list(&["Town", "port", "townhall"]),
-            ..Default::default()
         };
-        assert_eq!(experiments.groups(), ["port", "Town", "townhall"]);
+        assert_eq!(crowd.groups(), ["port", "Town", "townhall"]);
         assert!(within("town/mill/a", &list(&["town"])));
         assert!(!within("townhall/a", &list(&["town"])));
+    }
+
+    #[test]
+    fn the_team_and_company_can_be_where_older_versions_had_them() {
+        let crowd = |text| toml::from_str::<Config>(text).unwrap().crowd();
+        assert_eq!(crowd(""), Crowd::default());
+        let old = crowd("[experiments]\nteam = [\"mill\"]\ncompany = [\"town\"]");
+        assert_eq!(
+            (&*old.team, &*old.company),
+            (&["mill".into()][..], &["town".into()][..])
+        );
+        let both =
+            crowd("team = [\"port\"]\n[experiments]\nteam = [\"mill\"]\ncompany = [\"town\"]");
+        assert_eq!(
+            (&*both.team, &*both.company),
+            (&["port".into()][..], &["town".into()][..])
+        );
+    }
+
+    #[test]
+    fn saving_the_groups_keeps_the_rest_of_the_file() {
+        let dir = std::env::temp_dir().join(format!("slop-meter-config-{}", std::process::id()));
+        let path = dir.join("new/config.toml");
+        let team = |name: &str| Crowd {
+            team: vec![name.into()],
+            ..Default::default()
+        };
+        team("mill").save(&Crowd::default(), &path).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "team = [\"mill\"]\n"
+        );
+
+        let text = "# Mine\ncity = \"London\" # rainy\n\n[experiments]\n# Fun\nleague = true\nteam = [\"mill\"]\ncompany = [\"town\"]\n";
+        std::fs::write(&path, text).unwrap();
+        let before = Config::load(&path).unwrap().crowd();
+        let after = Crowd {
+            team: vec!["port".into(), "a/\"b".into()],
+            ..before.clone()
+        };
+        after.save(&before, &path).unwrap();
+        let config = Config::load(&path).unwrap();
+        assert_eq!(config.crowd(), after);
+        assert!(config.experiments.league && config.experiments.team.is_empty());
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            text.starts_with("# Mine\ncity = \"London\" # rainy\nteam = ["),
+            "{text}"
+        );
+        assert!(
+            text.contains("# Fun\nleague = true\ncompany = [\"town\"]"),
+            "{text}"
+        );
+
+        std::fs::write(&path, "team = [").unwrap();
+        assert!(after.save(&before, &path).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "team = [");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

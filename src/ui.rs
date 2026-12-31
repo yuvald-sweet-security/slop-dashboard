@@ -5,6 +5,7 @@ mod demolition;
 mod ghosts;
 mod hall;
 mod hq;
+mod join;
 mod league;
 mod news;
 mod profiles;
@@ -18,6 +19,7 @@ use dioxus::prelude::*;
 
 use crate::changelog::Release;
 use crate::city::{Building, COLORS, Car, City, H, Look, Tower, W};
+use crate::config::Crowd;
 use crate::forge::{Forge, Problem};
 use crate::goals::{Goal, Goals, Skin};
 use crate::league::top_authors;
@@ -74,6 +76,14 @@ impl Scope {
             Scope::Company => "Company",
         }
     }
+
+    fn groups(self, crowd: &Crowd) -> &[String] {
+        match self {
+            Scope::Mine => &[],
+            Scope::Team => &crowd.team,
+            Scope::Company => &crowd.company,
+        }
+    }
 }
 
 /// What the page can show on top of the merges.
@@ -93,6 +103,10 @@ pub struct Extras {
     /// The ones to choose from. Empty without a choice.
     pub scopes: Vec<Scope>,
     pub scope: Scope,
+    /// The team and the company need setting up while they have no groups.
+    pub crowd: Crowd,
+    /// The groups that the user is in, once `onlist` asked for them.
+    pub known_groups: Option<Vec<String>>,
     pub goals: Goals,
     pub skin: Skin,
     /// Goals that were just reached.
@@ -119,9 +133,14 @@ pub fn Page(
     onopen: EventHandler<String>,
     #[props(default)] onteams: EventHandler<()>,
     #[props(default)] onscope: EventHandler<Scope>,
+    #[props(default)] onlist: EventHandler<()>,
+    /// Gets the groups that the user chose for the team or the company.
+    #[props(default)]
+    onjoin: EventHandler<(Scope, Vec<String>)>,
     #[props(default)] onskin: EventHandler<Skin>,
 ) -> Element {
     let mut table = use_signal(|| false);
+    let mut joining = use_signal(|| None::<Scope>);
     // With the name of who was clicked, if any.
     let mut standings = use_signal(|| None::<Option<String>>);
     let profiles = extras.developer_profiles && extras.scope != Scope::Mine;
@@ -172,7 +191,22 @@ pub fn Page(
                     if !extras.scopes.is_empty() {
                         nav {
                             for scope in extras.scopes.iter().copied() {
-                                button { key: "{scope.name()}", "aria-pressed": pressed(scope == extras.scope), onclick: move |_| onscope.call(scope), {scope.name()} }
+                                {
+                                    let unset = scope != Scope::Mine && scope.groups(&extras.crowd).is_empty();
+                                    let ask = unset || scope != Scope::Mine && scope == extras.scope;
+                                    rsx! {
+                                        button { key: "{scope.name()}", "aria-pressed": pressed(scope == extras.scope),
+                                            onclick: move |_| if ask {
+                                                joining.set(Some(scope));
+                                                onlist.call(());
+                                            } else {
+                                                onscope.call(scope);
+                                            },
+                                            {scope.name()}
+                                            if unset { small { "Set up" } }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -260,6 +294,15 @@ pub fn Page(
         }
         if goals_open() {
             GoalList { goals: extras.goals, skin: extras.skin, onskin, onclose: move |_| goals_open.set(false) }
+        }
+        if let Some(scope) = joining() {
+            join::Join { key: "{scope.name()}", scope, current: scope.groups(&extras.crowd).to_vec(), known: extras.known_groups, forge,
+                onclose: move |_| joining.set(None),
+                onsave: move |groups| {
+                    joining.set(None);
+                    onjoin.call((scope, groups));
+                }
+            }
         }
         if !news.is_empty() {
             news::News { releases: news, onclose: onnews }
@@ -875,6 +918,7 @@ mod tests {
             "data-skin=\"Gold\"",
             "class=\"burst\"",
             ">Company<",
+            ">Set up<",
             "class=\"sites\"",
             "class=\"site\"",
             "class=\"floors\"",
@@ -896,6 +940,8 @@ mod tests {
             daytime: Daytime::Day,
             scopes: vec![Scope::Mine, Scope::Company],
             scope: Scope::Mine,
+            crowd: Crowd::default(),
+            known_groups: None,
             goals: Goals::new(&d, now.date(), Forge::GitLab),
             skin: Skin::Gold,
             party: vec!["Slop cannon"],

@@ -2,6 +2,7 @@
 
 use jiff::Timestamp;
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::forge::{Details, FileStat, Page, PageInfo, Problem, count, parse, run};
 use crate::stats::Mr;
@@ -14,6 +15,23 @@ const QUERY: &str = "query($search: String!, $cursor: String) { \
     files(first: 100) { nodes { path additions deletions } } \
     commits(last: 100) { nodes { commit { parents { totalCount } } } }";
 const END: &str = " } } } }";
+
+/// The organizations that the user is in.
+pub fn groups() -> Result<Vec<String>, Problem> {
+    let query = "query={ viewer { organizations(first: 100) { nodes { login } } } }";
+    parse_groups(&run(
+        "gh",
+        &["api", "graphql", "--hostname", HOST, "-f", query],
+    )?)
+}
+
+fn parse_groups(body: &[u8]) -> Result<Vec<String>, Problem> {
+    let data = parse::<Value>(body)?.unwrap_or_default();
+    let nodes = data.pointer("/viewer/organizations/nodes");
+    let nodes = nodes.and_then(Value::as_array).ok_or(Problem::LoggedOut)?;
+    let names = nodes.iter().filter_map(|n| n["login"].as_str());
+    Ok(names.map(String::from).collect())
+}
 
 pub fn fetch_page(
     group: Option<&str>,
@@ -160,6 +178,14 @@ fn to_mr(node: Node) -> Mr {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_the_groups_of_the_user() {
+        let body = br#"{"data":{"viewer":{"organizations":{"nodes":[{"login":"mill"},{"login":"port"}]}}}}"#;
+        assert_eq!(parse_groups(body).unwrap(), ["mill", "port"]);
+        let nobody = br#"{"data":{"viewer":null}}"#;
+        assert_eq!(parse_groups(nobody), Err(Problem::LoggedOut));
+    }
 
     #[test]
     fn a_merge_commit_inside_means_no_lines() {

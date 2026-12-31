@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 
-use crate::config::Experiments;
+use crate::config::Crowd;
 use crate::sites::{Site, State};
 use crate::stats::Mr;
 use crate::store::Store;
@@ -76,15 +76,20 @@ pub fn store(now: Timestamp) -> Store {
 }
 
 /// Replaces the groups of the config file with made-up ones, if it has any.
-pub fn rename_groups(experiments: &mut Experiments) {
-    if !experiments.team.is_empty() {
-        experiments.team = vec!["downtown".into()];
+pub fn rename_groups(crowd: &mut Crowd) {
+    if !crowd.team.is_empty() {
+        crowd.team = vec!["downtown".into()];
     }
-    if !experiments.company.is_empty() {
-        experiments.company = ["downtown", "harbor", "uptown", "suburbs"]
-            .map(String::from)
-            .into();
+    if !crowd.company.is_empty() {
+        crowd.company = groups();
     }
+}
+
+/// The groups to choose from.
+pub fn groups() -> Vec<String> {
+    ["downtown", "harbor", "uptown", "suburbs"]
+        .map(String::from)
+        .into()
 }
 
 /// Open work in every state.
@@ -107,7 +112,7 @@ pub fn sites() -> Vec<Site> {
     .collect()
 }
 
-/// Everyone's merges, for the team and company experiments.
+/// Everyone's merges, for the team and the company.
 pub fn everyone(now: Timestamp) -> Store {
     const DAYS: i64 = 40;
     let mut dice = Dice(99);

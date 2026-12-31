@@ -119,6 +119,14 @@ impl Forge {
         }
     }
 
+    /// The groups or organizations that the user is in.
+    pub fn groups(self, host: &str) -> Result<Vec<String>, Problem> {
+        match self {
+            Forge::GitLab => gitlab::groups(host),
+            Forge::GitHub => github::groups(),
+        }
+    }
+
     /// Merges by anyone in `group`, or the user's own everywhere.
     pub fn fetch_page(
         self,
