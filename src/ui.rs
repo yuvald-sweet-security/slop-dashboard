@@ -80,7 +80,6 @@ impl Scope {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Extras {
     pub honors: Vec<crate::honors::Month>,
-    pub demolition_crew: bool,
     /// The user's open MRs or PRs. Only their own city shows them.
     pub work: Option<Work>,
     /// Shows who merged what. The user's own city never does.
@@ -158,7 +157,7 @@ pub fn Page(
                 }
             }
             Scene { dashboard, period,show_hq:extras.company_hq,wars,hall,onfloor:move |f|match f{
-                    hq::Floor::Wars=>war_open.set(true),hq::Floor::Hall=>hall_open.set(true),hq::Floor::Team(i)=>editing.set(Some(Some(i)))}, demolition: extras.demolition_crew, league, onperson: move |name| standings.set(Some(Some(name))), sites: work.as_ref().map(|w| w.sites.clone()).unwrap_or_default(), daylight: extras.daytime == Daytime::Day, crowd: extras.scope != Scope::Mine, forge, onopen }
+                    hq::Floor::Wars=>war_open.set(true),hq::Floor::Hall=>hall_open.set(true),hq::Floor::Team(i)=>editing.set(Some(Some(i)))}, league, onperson: move |name| standings.set(Some(Some(name))), sites: work.as_ref().map(|w| w.sites.clone()).unwrap_or_default(), daylight: extras.daytime == Daytime::Day, crowd: extras.scope != Scope::Mine, forge, onopen }
             if weather == Weather::Fog {
                 div { class: "mist" }
                 div { class: "mist far" }
@@ -447,7 +446,6 @@ fn Scene(
     wars: bool,
     hall: bool,
     onfloor: EventHandler<hq::Floor>,
-    demolition: bool,
     league: bool,
     onperson: EventHandler<String>,
     forge: Forge,
@@ -474,7 +472,7 @@ fn Scene(
         .collect();
     let lit = lit_windows(d.mrs(period()), &d.groups, forge);
     let tower = Tower::new(lit.len());
-    let rigs = demolition.then(|| demolition::sites(&sites));
+    let rigs = demolition::sites(&sites);
     let when = d.names.when(period());
     // The first one is the most urgent.
     let site_of = |repo: &str| sites.iter().find(|s| s.repo == repo);
@@ -529,7 +527,7 @@ fn Scene(
                             path { d: "{b.dark_right.1}", fill: "{b.dark_right.0}" }
                             if let Some(age)=ages.get(b.stat.repo.as_str()){ {ghosts::decay(b,*age)} }else{path { d: "{b.lit}", fill: "#ffd894" }}
                         }
-                        if let Some(site) = rigs.as_ref().and_then(|r|r.get(b.stat.repo.as_str())) {
+                        if let Some(site) = rigs.get(b.stat.repo.as_str()) {
                             g { transform:"translate({b.x - b.half} {b.roof_y + b.half / 2.0}) scale(-1 1)", class:"rig", onclick:{let path=site.path(forge);move |_|onopen.call(path.clone())},
                                 title {"{site.name()} · {site.net_deleted} net deletions"}
                                 {demolition::rig()}
@@ -884,7 +882,6 @@ mod tests {
         let off = render(d.clone(), None);
         assert!(signs.iter().all(|sign| !off.contains(sign)));
         let extras = Extras {
-            demolition_crew: false,
             work: Some(Work {
                 sites: mock::sites(),
                 note: None,
@@ -918,7 +915,6 @@ mod tests {
         let d = Dashboard::new(&store.mrs, store.covered_from, &now, None);
         let shows = |sites| {
             let extras = Extras {
-                demolition_crew: true,
                 work: Some(Work { sites, note: None }),
                 ..Default::default()
             };

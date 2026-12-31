@@ -340,7 +340,6 @@ fn App() -> Element {
             scopes.push(Scope::Company);
         }
         Extras {
-            demolition_crew: experiments.demolition_crew,
             work: work(),
             league: experiments.league,
             developer_profiles: experiments.developer_profiles,

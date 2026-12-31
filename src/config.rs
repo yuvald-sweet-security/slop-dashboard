@@ -21,7 +21,6 @@ pub struct Config {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Experiments {
-    pub demolition_crew: bool,
     pub ghost_town: bool,
     /// Shows who merged what in the team and the company.
     pub league: bool,
@@ -45,6 +44,8 @@ pub struct Experiments {
     pub clickable_periods: IgnoredAny,
     #[serde(skip_serializing)]
     pub day_and_night: IgnoredAny,
+    #[serde(skip_serializing)]
+    pub demolition_crew: IgnoredAny,
     #[serde(skip_serializing)]
     pub living_city: IgnoredAny,
 }
@@ -89,22 +90,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn demolition_crew_is_opt_in() {
-        assert!(!Experiments::default().demolition_crew);
-        let cfg: Config = toml::from_str("[experiments]\ndemolition_crew = true").unwrap();
-        let wire = serde_json::to_string(&cfg.experiments).unwrap();
-        assert!(
-            serde_json::from_str::<Experiments>(&wire)
-                .unwrap()
-                .demolition_crew
-        );
-    }
-
-    #[test]
     fn settings_from_older_versions_do_nothing() {
         for flag in [true, false] {
             let text = format!(
-                "[experiments]\nachievements = {flag}\nai_factories = {flag}\ncinema = {flag}\nclickable_periods = {flag}\nday_and_night = {flag}\nliving_city = {flag}"
+                "[experiments]\nachievements = {flag}\nai_factories = {flag}\ncinema = {flag}\nclickable_periods = {flag}\nday_and_night = {flag}\ndemolition_crew = {flag}\nliving_city = {flag}"
             );
             let config: Config = toml::from_str(&text).unwrap();
             assert_eq!(config, Config::default());
@@ -153,7 +142,6 @@ mod tests {
         assert_eq!(parse("[experiments]"), Ok(Experiments::default()));
         let on = |e: &Experiments| {
             [
-                (e.demolition_crew, "demolition_crew"),
                 (e.ghost_town, "ghost_town"),
                 (e.league, "league"),
                 (e.developer_profiles, "developer_profiles"),

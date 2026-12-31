@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Demolition crew:** wrecking balls on open work that deletes a lot are now there for everyone. The `demolition_crew` setting is gone, and old config files keep working.
+
 ## 0.6.1 - 2026-12-31
 
 - **What's new:** after an update, the window shows once what changed.

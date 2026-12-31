@@ -101,6 +101,7 @@ slop-meter --date 2026-12-21
 
 - **Weeks and months:** click one to see its whole city, and again to go back.
 - **Open work:** your open MRs or PRs stand on the roofs, and in a list below the city: a new floor is a draft, cranes are open, a light means that checks are running, and flames that they failed. A fire truck comes when they pass again. A repository with open work has a building even without a merge. It only appears in your own city, not on past dates. The app asks for your 30 most recently updated open MRs or PRs every two minutes while the window is open, and saves nothing.
+- **Demolition crew:** a wrecking ball swings on a building whose open MR or PR has at least 250 net deletions, until it is merged or closed. Click it to open the MR or PR.
 - **Goals:** daily and monthly ones, behind the trophy button. Reaching one sets off fireworks, and monthly goals unlock building skins for good.
 - **Cinema:** replay the day, week or month merge by merge, behind the play button, and save it as a GIF in your home folder. The GIF has dates and totals, but no names of repositories or people.
 - **Day and night:** the sky follows your clock: dawn from 5:00, day from 7:00, dusk from 17:00, night from 19:00.
@@ -111,7 +112,6 @@ These features are off unless you turn them on at the end of `config.toml`. Quit
 
 ```toml
 [experiments]
-demolition_crew = true
 ghost_town = true
 team = ["my-group"]
 company = ["my-group", "another-group"]
@@ -125,7 +125,6 @@ hall_of_fame = true
 
 | | |
 |---|---|
-| `demolition_crew` | Shows wrecking balls for your open MRs or PRs with at least 250 net deletions, until they are merged or closed. Click the rig to open the MR or PR. |
 | `ghost_town` | Retains idle lots in spare city space. Dark windows, cracks, vines, boards and damaged roofs reflect 7, 14, 30 and 60 days since a visible merge in the selected scope. Only cached history counts. Group history covers 40 days. |
 | `team`, `company` | Switch the city to everyone's merges in these GitLab groups or GitHub owners. Subgroups like `group/subgroup` work too, and so do single repositories on GitHub. |
 | `district_wars` | Open Company → District Wars. This requests and caches group author logins. Each weekly district starts with one tile while space remains. Remaining tiles go to the highest merges per active author divided by one plus tiles held. Click a territory or district to inspect its score. |
