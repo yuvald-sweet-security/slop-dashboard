@@ -25,6 +25,17 @@ impl Award {
             Self::AntiSlopper => "Anti Slopper",
         }
     }
+
+    pub fn meaning(self) -> &'static str {
+        match self {
+            Self::Tourist => "Merged in the most repositories, at least two.",
+            Self::Diplomat => {
+                "Merged in the most districts, at least two. A district is a group of repositories."
+            }
+            Self::Janitor => "Deleted the most lines, after subtracting the added ones.",
+            Self::AntiSlopper => "Changed the fewest lines, with at least one merge.",
+        }
+    }
 }
 
 #[derive(Debug)]

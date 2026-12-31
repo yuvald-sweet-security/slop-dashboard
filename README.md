@@ -131,7 +131,7 @@ hall_of_fame = true
 | `company_hq` | Includes team management and replaces the Company tower with clickable team floors. Select a floor to review its roster. Enable District Wars and Hall of Fame separately for their floors. |
 | `league` | Shows who is behind the merges of the team and company cities: whoever merged the most in a repository, in the period that the city shows, stands on its roof, and the podium button opens this week's standings. |
 | `developer_profiles` | Use Profiles or click a rooftop resident in Team or Company to compare monthly cities and weekly totals. This requests and caches group author logins even without the league. |
-| `hall_of_fame` | Monthly statues in Team and Company. Architect rewards the most credited merges. Tourist, Diplomat, Janitor and Anti Slopper follow the league rules. Ties share awards. The selected month is provisional. The app caches author logins and records winners in hall-of-fame.json only when sync covers the entire previous month. Months missed outside the 40-day cache cannot be reconstructed. To remove past awards, quit and delete the archive. |
+| `hall_of_fame` | Monthly statues in Team and Company. The question mark explains the awards. Architect rewards the most credited merges. Tourist, Diplomat, Janitor and Anti Slopper follow the league rules. Ties share awards. The selected month is provisional. The app caches author logins and records winners in hall-of-fame.json only when sync covers the entire previous month. Months missed outside the 40-day cache cannot be reconstructed. To remove past awards, quit and delete the archive. |
 
 When everything is inside one group, every repository gets a color. With more than ten, colors repeat, but never next to each other.
 

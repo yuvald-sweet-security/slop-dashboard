@@ -1,5 +1,5 @@
 use super::*;
-use crate::honors::{Month, winners};
+use crate::honors::{Month, meanings, winners};
 
 fn statue(award: &str) -> Element {
     rsx! {
@@ -41,6 +41,7 @@ pub(super) fn Gallery(
     onclose: EventHandler<()>,
 ) -> Element {
     let mut chosen = use_signal(String::new);
+    let mut help = use_signal(|| false);
     let current = chosen();
     let live = winners(&dashboard.read());
     let entries = archive
@@ -63,6 +64,18 @@ pub(super) fn Gallery(
                     for (award,name) in entries {
                         figure {{statue(award)} figcaption {strong {"{name}"}p {"{award}"}}}
                     }
+                }
+                div { class: "help",
+                    if help() {
+                        dl { id: "awards",
+                            for (award , meaning) in meanings() {
+                                div { key: "{award}", dt { "{award}" } dd { "{meaning}" } }
+                            }
+                            p { "Everyone who ties for an award gets it." }
+                        }
+                    }
+                    button { "aria-label": "What the awards mean", "aria-expanded": pressed(help()), "aria-controls": "awards",
+                        onclick: move |_| help.toggle(), "?" }
                 }
             }
         }

@@ -1,12 +1,14 @@
 use crate::{
     config::{Experiments, within},
-    league::League,
+    league::{Award, League},
     stats::{Dashboard, Period, start_of},
     store::Store,
 };
 use jiff::{ToSpan, Zoned};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+
+const ARCHITECT: &str = "Architect";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Month {
@@ -17,13 +19,20 @@ pub struct Month {
     groups: Vec<String>,
 }
 
+/// Each award and what it is for.
+pub fn meanings() -> impl Iterator<Item = (&'static str, &'static str)> {
+    use Award::*;
+    std::iter::once((ARCHITECT, "Merged the most."))
+        .chain([Tourist, Diplomat, Janitor, AntiSlopper].map(|a| (a.name(), a.meaning())))
+}
+
 pub fn winners(d: &Dashboard) -> Vec<(String, String)> {
     let mut players = League::of(d.mrs(Period::Month), |repo| d.groups.part_of(repo)).players;
     let most = players.first().map_or(0, |p| p.merges);
     let mut out = Vec::new();
     for player in players.drain(..) {
         if player.merges == most {
-            out.push(("Architect".into(), player.name.into()));
+            out.push((ARCHITECT.into(), player.name.into()));
         }
         for award in player.awards {
             out.push((award.name().into(), player.name.into()));
